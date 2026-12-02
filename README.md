@@ -13,7 +13,7 @@ Verified path in this workspace:
 ./tools/build-desktop.sh github
 ```
 
-Output: `build/neaux-debug.apk` (package `app.neaux.assistant`, version `0.1.0`).
+Output: `build/neaux-debug.apk` (package `app.neaux.assistant`, version `0.1.1`).
 
 Android Studio: JDK 17, Android SDK 36, then `./gradlew :app:assembleDebug`. See `docs/neaux/ANDROID_STUDIO.md`.
 

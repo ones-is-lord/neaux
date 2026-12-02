@@ -7,7 +7,7 @@ Updated: 2026-12-02
 | Item | Value |
 |---|---|
 | Package | `app.neaux.assistant` |
-| Version | `0.1.0` (`versionCode 1`) |
+| Version | `0.1.1` (`versionCode 2`) |
 | Launcher | `NeauxWorkstationActivity` |
 | APK | `build/neaux-debug.apk` (about 5.3 MB) |
 | Build command | `./tools/build-desktop.sh github` |

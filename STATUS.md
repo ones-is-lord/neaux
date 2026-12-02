@@ -23,16 +23,16 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - `SkillManifest` / `SkillValidator` accept a valid skill and reject a bad version, path traversal and disallowed file type; dangerous command patterns raise warnings.
 - `PromptRecord` / `PromptProfile` JSON round-trip preserves ids, layers, text, triggers, skills, parent and builtin state.
 - APK signature verification and `zipalign -c 4` pass.
-- `./gradlew :app:lintGithubDebug` passes with 0 errors (378 warnings, mostly hard-coded strings and unused upstream resources).
+- `./gradlew :app:lintGithubDebug` passes with 0 errors (384 warnings, mostly hard-coded strings and unused upstream resources).
 - `javac --release 8 -Xlint:all` reports 0 errors and no non-deprecation warnings; the remaining 54 warnings are
   deprecated Android APIs used by the upstream Buddy code.
 
 ## UI Design Implementation V2
 
-- Reference palette and branding: background `#020402`, primary green `#00FF32`, cyan glitch accent, `NeauxWordmarkView` distressed/sliced wordmark, mascot artwork and adaptive launcher icon.
+- Reference palette and branding: background `#020402`, primary green `#00FF32`, green glitch accent, `NeauxWordmarkView` distressed/sliced wordmark, mascot artwork and adaptive launcher icon.
 - `NeauxFrameDrawable`: chamfered double-stroke panels, hazard tabs, corner ticks, scanlines and optional glow.
 - `NeauxGridDrawable`: grid, scanlines and deterministic damaged-data flecks behind every screen.
-- Workstation: status strip (OS, clock, network, battery), wordmark, icon navigation, rail with `/root`, `term`, `net`, `sys`, `trash`, `chat`, `cfg`, two-column/paired panels on phones, minimisable panels, coding-agent installer/status panel, MCP panel, system monitor, dot-matrix global network map, activity log, assistant and Alpine terminal.
+- Workstation: reference-style header with large distressed wordmark, `AN AGENT FOR ANDROID / WITH ALL THE POWER OF THE ONE!` tagline, network/battery/clock cluster and segmented SYS/TOOLS/MCP/VIEW/HELP navigation. Icon rail: Home, Assistant, Terminal, Tools, MCP, Device, Settings. Tablet/wide layout uses the reference columns: hooded-figure city hero, terminal and sparkline system monitor on the left; assistant, MCP and activity log on the right. Phone layout stacks the same panels under a compact hero. Panels are minimisable; coding agents and the dot-matrix network map remain available below the main grid.
 - Model library: live Hugging Face GGUF search, device-aware quant recommendation, verified download through llama.cpp, on-device model list and engine controls.
 - Diagnostics: self-check with safe repairs for Linux, engine, models, providers, backend, GitHub, MCP, accessibility, overlay, storage, memory and network.
 - Setup and onboarding: Matrix grid backdrop, mascot welcome, NEAUX wordmark on the Settings menu.
@@ -48,7 +48,7 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - Enabled skills are copied to `/root/.buddy/neaux-skills/<id>/` and listed in the agent instructions; imported zip assets are validated and copied.
 - Profile skill names are resolved to installed ids at compose time; missing skills are marked `(not installed)` and disabled ones `(installed, disabled)`.
 - Model library: SAF GGUF import, copy + SHA-256, GGUF header/metadata parser, size/RAM/storage runability estimate, detail view, re-check and delete.
-- Skills: bundled catalog, featured/reference entries, zip or `SKILL.md` import, manifest validation, trust labels, explicit enable/disable, remove.
+- Skills: new catalog screen with bundled/featured entries, zip or `SKILL.md` import, manifest validation, trust labels, explicit enable/disable, remove, and a **NEW SKILL** builder that writes `SKILL.md` + `skill.json`, validates the manifest, enables the skill and copies it into the agent runtime. The legacy Alpine skill editor remains available for upstream compatibility.
 - MCP catalog: configured servers, featured remote endpoints, discovery sources, explicit add of remote HTTP endpoints.
 - Console: shared tail of the Neaux event log with clear and export-safe behaviour.
 - UI: Matrix grid background, system-bar/cutout insets on every Neaux screen, `adjustResize` on input screens, themed non-cancelable progress dialog, menu sheets dismiss before opening another screen.

@@ -52,3 +52,5 @@
 - [x] Wire the prompt stack and enabled skills into `buddy-run`.
 - [x] UI Design Implementation V2: distressed wordmark, chamfered neon frames, grid/scanline backdrop, workstation panels, coding-agent panel, MCP panel, telemetry, dot-matrix network map, model library and diagnostics.
 - [x] Add live Hugging Face GGUF search and verified on-device download.
+- [x] Add a NEW SKILL builder to the Neaux skills catalog (writes SKILL.md + skill.json, validates and enables).
+- [x] Expose the new skills catalog from Settings and the chat slash-skill empty state.

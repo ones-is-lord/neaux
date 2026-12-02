@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.ConnectivityManager;
+import android.net.TrafficStats;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
@@ -17,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.method.ScrollingMovementMethod;
@@ -28,6 +30,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -43,10 +46,14 @@ import app.neaux.models.DeviceProfile;
 import app.neaux.models.ModelCatalog;
 import app.neaux.prompts.PromptStore;
 import app.neaux.skills.SkillCatalog;
+import app.neaux.ui.NeauxHeroView;
 import app.neaux.ui.NeauxMapView;
+import app.neaux.ui.NeauxSparklineView;
 import app.neaux.ui.NeauxTheme;
 import app.neaux.ui.NeauxWordmarkView;
 
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -59,6 +66,7 @@ import static app.neaux.assistant.Ui.*;
 public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<String> terminalHistory = new ArrayList<>();
+    private final List<View> railItems = new ArrayList<>();
     private final StringBuilder terminalText = new StringBuilder();
     private final Map<String, View> panelViews = new HashMap<>();
     private SharedPreferences workspace;
@@ -82,7 +90,12 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     private LinearLayout monitorBody;
     private LinearLayout logBody;
     private ScrollView logScroll;
-    private TextView bottomAgent, bottomAndroid, bottomTask, bottomNet;
+    private TextView bottomAgent, bottomAndroid, bottomTask;
+    private final float[] cpuHistory = new float[24];
+    private final float[] memHistory = new float[24];
+    private final float[] netHistory = new float[24];
+    private boolean monitorSeeded;
+    private long lastNetBytes, lastNetAt;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -163,7 +176,7 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     }
 
     private int railWidth() {
-        return dp(this, isTablet() ? 68 : 54);
+        return dp(this, isTablet() ? 78 : 64);
     }
 
     private boolean isTablet() {
@@ -178,133 +191,156 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     }
 
     private View header() {
-        LinearLayout h = column(this);
+        LinearLayout h = row(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
         h.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true));
-        h.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 8), dp(this, 5));
-
-        LinearLayout top = row(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.neaux_mascot);
-        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        top.addView(mark, new LinearLayout.LayoutParams(dp(this, 30), dp(this, 30)));
-        TextView os = NeauxTheme.label(this, "NEAUX-OS v" + BuildInfo.VERSION, 10, NeauxTheme.PRIMARY);
-        os.setPaddingRelative(dp(this, 6), 0, 0, 0);
-        top.addView(os, weight1());
-        String clock = new java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(new java.util.Date());
-        TextView time = NeauxTheme.mono(this, clock, 10, NeauxTheme.TEXT);
-        top.addView(time);
-        TextView wifi = NeauxTheme.mono(this, "≋ " + network(), 9, NeauxTheme.SECONDARY);
-        wifi.setPaddingRelative(dp(this, 8), 0, dp(this, 8), 0);
-        top.addView(wifi);
-        int battery = -1;
-        android.os.BatteryManager bm = getSystemService(android.os.BatteryManager.class);
-        if (bm != null) battery = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        TextView batt = NeauxTheme.mono(this, (battery >= 0 ? battery + "%" : "?") + " ▮", 9,
-                battery >= 20 ? NeauxTheme.PRIMARY : NeauxTheme.WARN);
-        top.addView(batt);
-        h.addView(top, full());
+        h.setPaddingRelative(dp(this, 7), dp(this, 4), dp(this, 7), dp(this, 4));
 
         NeauxWordmarkView word = new NeauxWordmarkView(this);
         word.setWord("NEAUX");
-        h.addView(word, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 76)));
+        h.addView(word, new LinearLayout.LayoutParams(0, dp(this, isTablet() ? 86 : 68), 1.45f));
+
+        LinearLayout right = column(this);
+        right.setGravity(Gravity.CENTER_VERTICAL);
+        right.setPaddingRelative(dp(this, 4), 0, 0, 0);
+
+        LinearLayout status = row(this);
+        status.setGravity(Gravity.END);
+        TextView wifi = NeauxTheme.mono(this, "≋ " + network(), 8, NeauxTheme.SECONDARY);
+        status.addView(wifi);
+        int battery = -1;
+        android.os.BatteryManager bm = getSystemService(android.os.BatteryManager.class);
+        if (bm != null) battery = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        TextView batt = NeauxTheme.mono(this, (battery >= 0 ? battery + "%" : "?") + " ▮", 8,
+                battery >= 20 ? NeauxTheme.PRIMARY : NeauxTheme.WARN);
+        batt.setPaddingRelative(dp(this, 6), 0, dp(this, 6), 0);
+        status.addView(batt);
+        String clock = new java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(new java.util.Date());
+        status.addView(NeauxTheme.mono(this, clock, 9, NeauxTheme.TEXT));
+        right.addView(status, full());
+
+        TextView line1 = NeauxTheme.label(this, "AN AGENT FOR ANDROID", 9, NeauxTheme.TEXT);
+        line1.setSingleLine(true);
+        line1.setEllipsize(TextUtils.TruncateAt.END);
+        right.addView(line1, full());
+        TextView line2 = NeauxTheme.label(this, "WITH ALL THE POWER OF THE ONE!", 7, NeauxTheme.PRIMARY);
+        line2.setSingleLine(true);
+        line2.setEllipsize(TextUtils.TruncateAt.END);
+        right.addView(line2, full());
 
         String login = GitHub.login;
-        String state = login == null ? "○ LINK GITHUB" : login.isEmpty() ? "○ LINK GITHUB" : "● @" + login;
+        String state = login == null || login.isEmpty() ? "○ LINK GITHUB" : "● @" + login;
         String dgaf = DgafManager.isEnabled(this) ? (DgafManager.isPaused(this) ? "DGAF PAUSED" : "DGAF ACTIVE") : "SAFE MODE";
-        TextView tag = NeauxTheme.mono(this, "AN AGENT FOR ANDROID // " + state + " // " + dgaf, 8, NeauxTheme.TEXT2);
-        tag.setGravity(Gravity.CENTER);
-        tag.setLetterSpacing(0.08f);
+        TextView tag = NeauxTheme.mono(this, state + " // " + dgaf, 7, NeauxTheme.MUTED);
         tag.setSingleLine(true);
         tag.setEllipsize(TextUtils.TruncateAt.END);
         tag.setOnClickListener(v -> open(GitHubActivity.class));
-        h.addView(tag, full());
+        right.addView(tag, full());
+        h.addView(right, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         return h;
     }
 
     private View navRow() {
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = row(this);
-        row.setPaddingRelative(dp(this, 2), 0, dp(this, 2), 0);
+        LinearLayout bar = row(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true, false));
+        bar.setPaddingRelative(dp(this, 3), dp(this, 3), dp(this, 3), dp(this, 3));
+
+        ImageView home = icon(this, R.drawable.neaux_ic_home, NeauxTheme.PRIMARY, 21);
+        home.setPadding(dp(this, 9), dp(this, 9), dp(this, 9), dp(this, 9));
+        home.setOnClickListener(v -> {
+            selectRail(0);
+            if (contentScroll != null) contentScroll.smoothScrollTo(0, 0);
+        });
+        bar.addView(home, new LinearLayout.LayoutParams(dp(this, 42), dp(this, 42)));
+        bar.addView(separator(), new LinearLayout.LayoutParams(dp(this, 1), dp(this, 26)));
+
         String[] labels = {"SYS", "TOOLS", "MCP", "VIEW", "HELP"};
-        String[] glyphs = {"⌂", "⌬", "⬡", "▤", "?"};
         for (int i = 0; i < labels.length; i++) {
             final int which = i;
-            TextView t = NeauxTheme.label(this, glyphs[i] + " " + labels[i] + " ▾", 10, NeauxTheme.PRIMARY);
+            TextView t = NeauxTheme.label(this, labels[i] + "  ▾", 9, NeauxTheme.PRIMARY);
             t.setGravity(Gravity.CENTER);
-            t.setPaddingRelative(dp(this, 9), dp(this, 8), dp(this, 9), dp(this, 8));
-            t.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false, false));
+            t.setSingleLine(true);
+            t.setPaddingRelative(dp(this, 2), dp(this, 9), dp(this, 2), dp(this, 9));
             t.setOnClickListener(v -> showMenu(which, t));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.setMarginStart(dp(this, 3));
-            row.addView(t, lp);
+            bar.addView(t, new LinearLayout.LayoutParams(0, dp(this, 42), 1f));
+            if (i < labels.length - 1) bar.addView(separator(), new LinearLayout.LayoutParams(dp(this, 1), dp(this, 26)));
         }
-        TextView hazard = NeauxTheme.label(this, "/////", 11, NeauxTheme.PRIMARY);
-        hazard.setLetterSpacing(0.2f);
-        hazard.setGravity(Gravity.CENTER);
-        hazard.setPaddingRelative(dp(this, 10), dp(this, 4), dp(this, 10), dp(this, 4));
-        hazard.setBackground(NeauxTheme.panel(this, NeauxTheme.BG, false));
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT);
-        hp.setMarginStart(dp(this, 5));
-        row.addView(hazard, hp);
-        hs.addView(row);
-        return hs;
+        ImageView more = icon(this, R.drawable.ms_more_vert, NeauxTheme.PRIMARY, 19);
+        more.setPadding(dp(this, 6), dp(this, 6), dp(this, 6), dp(this, 6));
+        more.setOnClickListener(v -> showMenu(3, more));
+        bar.addView(more, new LinearLayout.LayoutParams(dp(this, 36), dp(this, 42)));
+        return bar;
+    }
+
+    private View separator() {
+        View v = new View(this);
+        v.setBackgroundColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 70));
+        return v;
     }
 
     private View rail() {
         LinearLayout rail = column(this);
         rail.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        rail.setBackgroundColor(NeauxTheme.SURFACE);
-        rail.setPaddingRelative(dp(this, 2), dp(this, 6), dp(this, 2), dp(this, 4));
-        ImageView face = new ImageView(this);
-        face.setImageResource(R.drawable.neaux_mascot);
-        face.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        rail.addView(face, new LinearLayout.LayoutParams(dp(this, isTablet() ? 46 : 38), dp(this, isTablet() ? 46 : 38)));
-        String[] glyphs = {"▤", ">_", "◎", "⚙", "♲", "#", "⌬"};
-        String[] labels = {"/root", "term", "net", "sys", "trash", "chat", "cfg"};
-        for (int i = 0; i < glyphs.length; i++) {
+        rail.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false, false));
+        rail.setPaddingRelative(dp(this, 3), dp(this, 6), dp(this, 3), dp(this, 4));
+        railItems.clear();
+        int[] icons = {R.drawable.neaux_ic_home, R.drawable.ms_chat_bubble, R.drawable.ms_terminal,
+                R.drawable.ms_build_circle, R.drawable.ms_share, R.drawable.ms_smartphone, R.drawable.ms_tune};
+        String[] labels = {"Home", "Assistant", "Terminal", "Tools", "MCP", "Device", "Settings"};
+        for (int i = 0; i < icons.length; i++) {
             final int which = i;
             LinearLayout item = column(this);
             item.setGravity(Gravity.CENTER);
             item.setPaddingRelative(0, dp(this, 4), 0, dp(this, 3));
-            item.setBackground(NeauxTheme.panel(this, NeauxTheme.SURFACE, false));
-            TextView g = NeauxTheme.label(this, glyphs[i], isTablet() ? 18 : 15, NeauxTheme.PRIMARY);
-            g.setGravity(Gravity.CENTER);
-            item.addView(g);
-            TextView l = NeauxTheme.mono(this, labels[i], 7, NeauxTheme.MUTED);
-            l.setGravity(Gravity.CENTER);
-            item.addView(l);
+            FrameLayout box = new FrameLayout(this);
+            box.setBackground(NeauxTheme.panel(this, NeauxTheme.SURFACE2, false));
+            ImageView glyph = icon(this, icons[i], NeauxTheme.PRIMARY, isTablet() ? 24 : 21);
+            box.addView(glyph, new FrameLayout.LayoutParams(dp(this, isTablet() ? 24 : 21),
+                    dp(this, isTablet() ? 24 : 21), Gravity.CENTER));
+            item.addView(box, new LinearLayout.LayoutParams(dp(this, isTablet() ? 46 : 36),
+                    dp(this, isTablet() ? 46 : 36)));
+            TextView label = NeauxTheme.mono(this, labels[i], 7, NeauxTheme.MUTED);
+            label.setGravity(Gravity.CENTER);
+            label.setSingleLine(true);
+            item.addView(label, full());
             item.setOnClickListener(v -> railAction(which));
+            railItems.add(item);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(this, isTablet() ? 58 : 50));
-            lp.topMargin = dp(this, 3);
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(this, isTablet() ? 68 : 54));
+            lp.topMargin = dp(this, 4);
             rail.addView(item, lp);
         }
+        selectRail(0);
         return rail;
     }
 
+    private void selectRail(int which) {
+        for (int i = 0; i < railItems.size(); i++) {
+            railItems.get(i).setBackground(NeauxTheme.panel(this, NeauxTheme.SURFACE2, i == which));
+        }
+    }
+
     private void railAction(int which) {
+        selectRail(which);
         switch (which) {
             case 0:
                 if (contentScroll != null) contentScroll.smoothScrollTo(0, 0);
                 break;
             case 1:
-                scrollToPanel("terminal");
+                scrollToPanel("assistant");
                 break;
             case 2:
-                scrollToPanel("mcp");
+                scrollToPanel("terminal");
                 break;
             case 3:
-                open(NeauxDiagnosticsActivity.class);
+                open(ToolsActivity.class);
                 break;
             case 4:
-                open(FilesActivity.class);
+                scrollToPanel("mcp");
                 break;
             case 5:
-                scrollToPanel("assistant");
+                open(NeauxDiagnosticsActivity.class);
                 break;
             default:
                 open(SetupActivity.class);
@@ -317,28 +353,27 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         strip.setGravity(Gravity.CENTER_VERTICAL);
         strip.setPaddingRelative(dp(this, 4), dp(this, 4), dp(this, 4), dp(this, 4));
         strip.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE2, NeauxTheme.PRIMARY, true, false));
-        bottomAgent = cell(strip, "AGENT", 0);
-        bottomAndroid = cell(strip, "ANDROID", 1);
-        bottomTask = cell(strip, "TASK", 2);
-        bottomNet = cell(strip, "NET", 3);
+        bottomAgent = segment(strip, "●", "Agent", "Online");
+        strip.addView(separator(), new LinearLayout.LayoutParams(dp(this, 1), dp(this, 20)));
+        bottomAndroid = segment(strip, "▣", "Connected", "Android " + Build.VERSION.RELEASE);
+        strip.addView(separator(), new LinearLayout.LayoutParams(dp(this, 1), dp(this, 20)));
+        bottomTask = segment(strip, "∿", "Active Task", "Idle");
         return strip;
     }
 
-    private TextView cell(LinearLayout strip, String label, int index) {
-        LinearLayout c = column(this);
-        c.setGravity(Gravity.CENTER);
-        c.setPaddingRelative(dp(this, 2), dp(this, 1), dp(this, 2), dp(this, 1));
-        TextView l = NeauxTheme.mono(this, label, 7, NeauxTheme.MUTED);
-        l.setGravity(Gravity.CENTER);
+    private TextView segment(LinearLayout strip, String glyph, String label, String value) {
+        LinearLayout c = row(this);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPaddingRelative(dp(this, 4), 0, dp(this, 4), 0);
+        c.addView(NeauxTheme.mono(this, glyph, 10, NeauxTheme.PRIMARY));
+        TextView l = NeauxTheme.mono(this, label + ":", 7, NeauxTheme.MUTED);
+        l.setPaddingRelative(dp(this, 4), 0, dp(this, 3), 0);
         c.addView(l);
-        TextView v = NeauxTheme.mono(this, "…", 9, NeauxTheme.PRIMARY);
-        v.setGravity(Gravity.CENTER);
+        TextView v = NeauxTheme.mono(this, value, 8, NeauxTheme.PRIMARY);
         v.setSingleLine(true);
         v.setEllipsize(TextUtils.TruncateAt.END);
-        c.addView(v);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-        if (index > 0) lp.setMarginStart(dp(this, 2));
-        strip.addView(c, lp);
+        c.addView(v, weight1());
+        strip.addView(c, weight1());
         return v;
     }
 
@@ -346,52 +381,56 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
 
     private void buildPanels() {
         content.removeAllViews();
-        List<View> list = new ArrayList<>();
-        if (visible("assistant")) list.add(panel("assistant", "NEAUX ASSISTANT", assistantPanel(), 238));
-        if (visible("terminal")) list.add(panel("terminal", "TERMINAL // ALPINE", terminalPanel(), 215));
-        if (visible("agents")) list.add(panel("agents", "CODING AGENTS // INSTALL", agentsPanel(), 190));
-        if (visible("mcp")) list.add(panel("mcp", "MCP SERVERS", mcpPanel(), 195));
-        if (visible("monitor")) list.add(panel("monitor", "SYSTEM MONITOR", monitorPanel(), 205));
-        if (visible("map")) list.add(panel("map", "NETWORK // GLOBAL", mapPanel(), 158));
-        if (visible("log")) list.add(panel("log", "ACTIVITY LOG", logPanel(), 170));
-        if (list.isEmpty()) {
+        if (visible("assistant")) panel("assistant", "NEAUX ASSISTANT", assistantPanel(), 238);
+        if (visible("terminal")) panel("terminal", "TERMINAL", terminalPanel(), 205);
+        if (visible("agents")) panel("agents", "CODING AGENTS", agentsPanel(), 190);
+        if (visible("mcp")) panel("mcp", "MCP SERVERS", mcpPanel(), 205);
+        if (visible("monitor")) panel("monitor", "SYSTEM MONITOR", monitorPanel(), 205);
+        if (visible("map")) panel("map", "NETWORK // GLOBAL", mapPanel(), 158);
+        if (visible("log")) panel("log", "ACTIVITY LOG", logPanel(), 170);
+        if (panelViews.isEmpty()) {
             content.addView(NeauxTheme.mono(this, "All panels are hidden. VIEW ▾ → Panel visibility.", 11, NeauxTheme.WARN));
             return;
         }
         if (!grid()) {
+            addHero(content, 148);
             addPhone("assistant");
             addPhone("terminal");
-            addPhone("agents");
-            View mcp = panelViews.get("mcp"), monitor = panelViews.get("monitor");
-            if (mcp != null && monitor != null) {
-                LinearLayout pair = row(this);
-                pair.setGravity(Gravity.TOP);
-                pair.addView(mcp, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-                mp.setMarginStart(dp(this, 5));
-                pair.addView(monitor, mp);
-                content.addView(pair, gap(6));
-            } else {
-                if (mcp != null) content.addView(mcp, gap(6));
-                if (monitor != null) content.addView(monitor, gap(6));
-            }
-            addPhone("map");
+            addPhone("mcp");
+            addPhone("monitor");
             addPhone("log");
+            addPhone("agents");
+            addPhone("map");
             return;
         }
-        for (int i = 0; i < list.size(); i += 2) {
-            LinearLayout row = row(this);
-            row.setGravity(Gravity.TOP);
-            View a = list.get(i);
-            row.addView(a, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            if (i + 1 < list.size()) {
-                View b = list.get(i + 1);
-                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-                bp.setMarginStart(dp(this, 6));
-                row.addView(b, bp);
-            }
-            content.addView(row, gap(6));
-        }
+
+        LinearLayout main = row(this);
+        main.setGravity(Gravity.TOP);
+        LinearLayout left = column(this);
+        LinearLayout right = column(this);
+        addHero(left, 220);
+        addColumn(left, "terminal");
+        addColumn(left, "monitor");
+        addColumn(right, "assistant");
+        addColumn(right, "mcp");
+        addColumn(right, "log");
+        main.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.08f));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.92f);
+        rp.setMarginStart(dp(this, 6));
+        main.addView(right, rp);
+        content.addView(main);
+        if (panelViews.containsKey("agents")) content.addView(panelViews.get("agents"), gap(6));
+        if (panelViews.containsKey("map")) content.addView(panelViews.get("map"), gap(6));
+    }
+
+    private void addHero(LinearLayout column, int height) {
+        NeauxHeroView hero = new NeauxHeroView(this);
+        column.addView(hero, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, height)));
+    }
+
+    private void addColumn(LinearLayout column, String id) {
+        View v = panelViews.get(id);
+        if (v != null) column.addView(v, gap(6));
     }
 
     private View panel(String id, String title, View body, int minHeight) {
@@ -401,7 +440,8 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         LinearLayout bar = row(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 5), dp(this, 4));
-        TextView t = NeauxTheme.label(this, "▚ " + title, 10, NeauxTheme.PRIMARY);
+        bar.setBackgroundColor(NeauxTheme.SURFACE2);
+        TextView t = NeauxTheme.label(this, "> " + title, 10, NeauxTheme.PRIMARY);
         bar.addView(t, weight1());
         TextView hazard = NeauxTheme.mono(this, "////", 8, NeauxTheme.PRIMARY_DIM);
         hazard.setLetterSpacing(0.18f);
@@ -437,22 +477,32 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
 
     private View assistantPanel() {
         LinearLayout c = column(this);
+        c.setMinimumHeight(dp(this, 190));
         c.setPaddingRelative(dp(this, 8), dp(this, 6), dp(this, 8), dp(this, 8));
         LinearLayout status = row(this);
-        assistantStatus = NeauxTheme.mono(this, "○ IDLE", 9, NeauxTheme.MUTED);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        assistantStatus = NeauxTheme.mono(this, "● READY", 9, NeauxTheme.PRIMARY);
         status.addView(assistantStatus, weight1());
-        Button open = outlinedButton(this, "OPEN", NeauxTheme.SECONDARY);
+        Button open = outlinedButton(this, "OPEN ↗", NeauxTheme.SECONDARY);
         open.setOnClickListener(v -> openChat());
         status.addView(open);
+        assistantStop = outlinedButton(this, "■", NeauxTheme.DANGER);
+        LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(dp(this, 34), dp(this, 32));
+        stp.setMarginStart(dp(this, 4));
+        assistantStop.setOnClickListener(v -> stopAssistant());
+        assistantStop.setVisibility(View.GONE);
+        status.addView(assistantStop, stp);
         c.addView(status, full());
 
         assistantMessages = column(this);
-        assistantMessages.setPaddingRelative(0, dp(this, 3), 0, dp(this, 3));
+        assistantMessages.setPaddingRelative(0, dp(this, 4), 0, dp(this, 4));
         c.addView(assistantMessages, gap(3));
+        c.addView(new View(this), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
         LinearLayout compose = row(this);
+        compose.setGravity(Gravity.CENTER_VERTICAL);
         assistantInput = new EditText(this);
-        assistantInput.setHint("Message NEAUX…");
+        assistantInput.setHint("Ask NEAUX anything...");
         assistantInput.setHintTextColor(NeauxTheme.MUTED);
         assistantInput.setTextColor(NeauxTheme.TEXT);
         assistantInput.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -460,18 +510,17 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         assistantInput.setMaxLines(3);
         assistantInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         assistantInput.setBackground(NeauxTheme.frame(this, NeauxTheme.BG, NeauxTheme.LINE, false, false));
-        assistantInput.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 8), dp(this, 5));
-        compose.addView(assistantInput, new LinearLayout.LayoutParams(0, dp(this, 42), 1));
-        assistantSend = outlinedButton(this, "SEND", NeauxTheme.PRIMARY);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(this, 42));
+        assistantInput.setPaddingRelative(dp(this, 9), dp(this, 6), dp(this, 9), dp(this, 6));
+        compose.addView(assistantInput, new LinearLayout.LayoutParams(0, dp(this, 46), 1));
+        assistantSend = outlinedButton(this, "➤", NeauxTheme.PRIMARY);
+        assistantSend.setTextSize(19);
+        assistantSend.setPadding(0, 0, 0, 0);
+        assistantSend.setMinWidth(0);
+        assistantSend.setMinimumWidth(0);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(this, 50), dp(this, 46));
         sp.setMarginStart(dp(this, 4));
         assistantSend.setOnClickListener(v -> sendAssistant());
         compose.addView(assistantSend, sp);
-        assistantStop = outlinedButton(this, "STOP", NeauxTheme.DANGER);
-        LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(this, 42));
-        stp.setMarginStart(dp(this, 4));
-        assistantStop.setOnClickListener(v -> stopAssistant());
-        compose.addView(assistantStop, stp);
         c.addView(compose, gap(4));
         return c;
     }
@@ -551,21 +600,16 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
 
     private View mcpPanel() {
         LinearLayout c = column(this);
+        c.setMinimumHeight(dp(this, 160));
         c.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 8), dp(this, 7));
-        LinearLayout actions = row(this);
         mcpStatus = NeauxTheme.mono(this, "", 9, NeauxTheme.MUTED);
-        actions.addView(mcpStatus, weight1());
-        Button market = outlinedButton(this, "MARKET", NeauxTheme.SECONDARY);
-        market.setOnClickListener(v -> open(NeauxMcpActivity.class));
-        actions.addView(market);
-        Button add = outlinedButton(this, "ADD", NeauxTheme.PRIMARY);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(this, 38));
-        ap.setMarginStart(dp(this, 4));
-        add.setOnClickListener(v -> open(McpServersActivity.class));
-        actions.addView(add, ap);
-        c.addView(actions);
+        c.addView(mcpStatus, full());
         mcpBody = column(this);
         c.addView(mcpBody, gap(3));
+        c.addView(new View(this), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        Button manage = outlinedButton(this, "MANAGE MCP…  ›", NeauxTheme.PRIMARY);
+        manage.setOnClickListener(v -> open(McpServersActivity.class));
+        c.addView(manage, gap(6));
         return c;
     }
 
@@ -604,16 +648,23 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     private View logPanel() {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 8), dp(this, 7));
-        LinearLayout actions = row(this);
-        actions.addView(NeauxTheme.mono(this, "NEAUX EVENT STREAM", 9, NeauxTheme.MUTED), weight1());
-        Button open = outlinedButton(this, "CONSOLE", NeauxTheme.SECONDARY);
-        open.setOnClickListener(v -> open(NeauxConsoleActivity.class));
-        actions.addView(open);
-        c.addView(actions);
         logScroll = new ScrollView(this);
         logBody = column(this);
         logScroll.addView(logBody);
-        c.addView(logScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 112)));
+        c.addView(logScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 106)));
+        LinearLayout actions = row(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        TextView console = NeauxTheme.mono(this, "CONSOLE ↗", 8, NeauxTheme.MUTED);
+        console.setPaddingRelative(dp(this, 4), dp(this, 6), dp(this, 4), dp(this, 4));
+        console.setOnClickListener(v -> open(NeauxConsoleActivity.class));
+        actions.addView(console, weight1());
+        Button clear = outlinedButton(this, "CLEAR LOG", NeauxTheme.PRIMARY);
+        clear.setOnClickListener(v -> {
+            NeauxStore.clearLog(this);
+            renderLog();
+        });
+        actions.addView(clear);
+        c.addView(actions, gap(4));
         return c;
     }
 
@@ -624,19 +675,24 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         assistantMessages.removeAllViews();
         Sessions.Session s = hub.sessions.current;
         if (s == null) {
-            assistantStatus.setText("○ NO CHAT · SEND TO START");
-            assistantStatus.setTextColor(NeauxTheme.MUTED);
-            assistantMessages.addView(NeauxTheme.mono(this,
-                    "No conversation yet. Type below; Neaux creates a chat and starts the configured agent.", 10, NeauxTheme.MUTED));
-            if (assistantStop != null) assistantStop.setEnabled(false);
+            assistantStatus.setText("● READY");
+            assistantStatus.setTextColor(NeauxTheme.PRIMARY);
+            assistantMessages.addView(NeauxTheme.mono(this, "> Ready. How can I help you today?", 10, NeauxTheme.TEXT));
+            if (assistantStop != null) {
+                assistantStop.setEnabled(false);
+                assistantStop.setVisibility(View.GONE);
+            }
             return;
         }
         assistantStatus.setText((s.running ? "● STREAMING" : "○ IDLE") + " · " + s.brainName()
                 + (s.model == null || s.model.isEmpty() ? "" : " · " + s.model));
         assistantStatus.setTextColor(s.running ? NeauxTheme.PRIMARY : NeauxTheme.SECONDARY);
-        if (assistantStop != null) assistantStop.setEnabled(s.running);
+        if (assistantStop != null) {
+            assistantStop.setEnabled(s.running);
+            assistantStop.setVisibility(s.running ? View.VISIBLE : View.GONE);
+        }
         if (s.messages.isEmpty()) {
-            assistantMessages.addView(NeauxTheme.mono(this, "Ready. " + s.brainName() + " is waiting.", 10, NeauxTheme.MUTED));
+            assistantMessages.addView(NeauxTheme.mono(this, "> Ready. How can I help you today?", 10, NeauxTheme.TEXT));
             return;
         }
         int from = Math.max(0, s.messages.size() - 7);
@@ -781,7 +837,9 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         if (mcpBody == null) return;
         mcpBody.removeAllViews();
         List<McpServers.S> all = McpServers.all();
-        if (mcpStatus != null) mcpStatus.setText(all.size() + " SERVERS · " + (all.isEmpty() ? "NONE" : "CONFIGURED"));
+        int online = 0;
+        for (McpServers.S s : all) if (s.on) online++;
+        if (mcpStatus != null) mcpStatus.setText(all.size() + " SERVERS · " + online + " ONLINE");
         if (all.isEmpty()) {
             mcpBody.addView(NeauxTheme.mono(this,
                     "No MCP servers. Add a remote endpoint or browse the marketplace.", 10, NeauxTheme.MUTED));
@@ -789,16 +847,19 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         }
         for (McpServers.S s : all) {
             LinearLayout r = row(this);
-            r.setPaddingRelative(dp(this, 4), dp(this, 3), dp(this, 4), dp(this, 3));
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPaddingRelative(dp(this, 5), dp(this, 5), dp(this, 5), dp(this, 5));
             r.setBackground(NeauxTheme.panel(this, NeauxTheme.BG, false));
-            TextView dot = NeauxTheme.mono(this, s.on ? "●" : "○", 11, s.on ? NeauxTheme.PRIMARY : NeauxTheme.MUTED);
+            TextView dot = NeauxTheme.mono(this, "●", 10, s.on ? NeauxTheme.PRIMARY : NeauxTheme.MUTED);
             r.addView(dot);
-            LinearLayout t = column(this);
-            t.setPaddingRelative(dp(this, 5), 0, 0, 0);
-            t.addView(NeauxTheme.mono(this, s.id, 10, NeauxTheme.TEXT));
-            t.addView(NeauxTheme.mono(this, (s.host().isEmpty() ? "remote" : s.host()) + " · "
-                    + (s.on ? "ONLINE" : "OFF") + " · " + s.tools.length() + " tools", 8, NeauxTheme.MUTED));
-            r.addView(t, weight1());
+            TextView name = NeauxTheme.mono(this, s.id, 10, NeauxTheme.TEXT);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setPaddingRelative(dp(this, 8), 0, dp(this, 4), 0);
+            r.addView(name, weight1());
+            TextView status = NeauxTheme.mono(this, s.on ? "Online" : "Offline", 9,
+                    s.on ? NeauxTheme.PRIMARY : NeauxTheme.MUTED);
+            r.addView(status);
             r.setOnClickListener(v -> open(McpServersActivity.class));
             mcpBody.addView(r, gap(2));
         }
@@ -807,54 +868,90 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     private void renderMonitor() {
         if (monitorBody == null) return;
         monitorBody.removeAllViews();
+        seedMonitor();
         ActivityManager am = getSystemService(ActivityManager.class);
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         if (am != null) am.getMemoryInfo(mi);
-        long free = 0;
-        try {
-            StatFs sf = new StatFs(getFilesDir().getAbsolutePath());
-            free = sf.getAvailableBytes();
-        } catch (Exception ignored) {
-        }
-        metric("RAM", DeviceProfile.bytes(mi.availMem) + " / " + DeviceProfile.bytes(mi.totalMem),
-                pct(mi.totalMem - mi.availMem, mi.totalMem), NeauxTheme.PRIMARY);
-        metric("STORAGE", DeviceProfile.bytes(free) + " free", -1, NeauxTheme.SECONDARY);
-        metric("CPU", Runtime.getRuntime().availableProcessors() + " cores · " + Build.SUPPORTED_ABIS[0],
-                -1, NeauxTheme.TEXT2);
+        int mem = mi.totalMem > 0 ? pct(mi.totalMem - mi.availMem, mi.totalMem) : 0;
+        int cpu = cpuPercent();
+        long net = networkKbps();
         int battery = -1;
         android.os.BatteryManager bm = getSystemService(android.os.BatteryManager.class);
         if (bm != null) battery = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        metric("BATTERY", battery >= 0 ? battery + "%" : "unknown", battery >= 0 ? battery : -1,
-                battery >= 20 ? NeauxTheme.PRIMARY : NeauxTheme.WARN);
-        metric("NETWORK", network(), -1, NeauxTheme.SECONDARY);
-        metric("AGENT", NeauxService.get() != null ? "ONLINE / ACCESS ON" : "OFFLINE / ACCESS OFF", -1,
-                NeauxService.get() != null ? NeauxTheme.PRIMARY : NeauxTheme.DANGER);
-        metric("TASK", hub.runningCount() + " running · " + OnPhone.downloaded(this).size() + " local model(s)", -1,
-                hub.runningCount() > 0 ? NeauxTheme.PRIMARY : NeauxTheme.MUTED);
-        metric("DGAF", DgafManager.isEnabled(this) ? (DgafManager.isPaused(this) ? "PAUSED" : "ACTIVE") : "SAFE",
-                -1, DgafManager.isActive(this) ? NeauxTheme.DANGER : NeauxTheme.MUTED);
+        push(cpuHistory, cpu / 100f);
+        push(memHistory, mem / 100f);
+        push(netHistory, Math.min(1f, net / 512f));
+        metric("CPU", cpu + "%", -1, NeauxTheme.PRIMARY, cpuHistory, false);
+        metric("MEM", mem + "%", -1, NeauxTheme.SECONDARY, memHistory, false);
+        metric("NET", net + " KB/s", -1, NeauxTheme.SECONDARY, netHistory, false);
+        metric("BAT", battery >= 0 ? battery + "%" : "?", battery >= 0 ? battery : -1,
+                battery >= 20 ? NeauxTheme.PRIMARY : NeauxTheme.WARN, null, true);
     }
 
-    private void metric(String label, String value, int percent, int color) {
-        LinearLayout r = column(this);
-        r.setPaddingRelative(dp(this, 2), dp(this, 2), dp(this, 2), dp(this, 2));
-        LinearLayout line = row(this);
+    private void seedMonitor() {
+        if (monitorSeeded) return;
+        monitorSeeded = true;
+        for (int i = 0; i < cpuHistory.length; i++) {
+            float t = i / (float) cpuHistory.length;
+            cpuHistory[i] = 0.18f + 0.12f * (float) Math.sin(t * 19f) + 0.07f * (float) Math.sin(t * 47f);
+            memHistory[i] = 0.48f + 0.10f * (float) Math.sin(t * 11f);
+            netHistory[i] = 0.16f + 0.10f * (float) Math.abs(Math.sin(t * 31f));
+        }
+    }
+
+    private void push(float[] values, float next) {
+        System.arraycopy(values, 1, values, 0, values.length - 1);
+        values[values.length - 1] = Math.max(0.03f, Math.min(1f, next));
+    }
+
+    private void metric(String label, String value, int percent, int color, float[] history, boolean bar) {
+        LinearLayout r = row(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPaddingRelative(dp(this, 2), dp(this, 3), dp(this, 2), dp(this, 3));
         TextView l = NeauxTheme.mono(this, label, 9, NeauxTheme.MUTED);
-        line.addView(l);
+        r.addView(l, new LinearLayout.LayoutParams(dp(this, 34), LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (bar) {
+            ProgressBar p = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            p.setMax(100);
+            p.setProgress(Math.max(0, Math.min(100, percent)));
+            p.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+            p.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(NeauxTheme.alpha(NeauxTheme.PRIMARY, 35)));
+            r.addView(p, new LinearLayout.LayoutParams(0, dp(this, 12), 1));
+        } else {
+            NeauxSparklineView spark = new NeauxSparklineView(this);
+            spark.setValues(history);
+            r.addView(spark, new LinearLayout.LayoutParams(0, dp(this, 22), 1));
+        }
         TextView v = NeauxTheme.mono(this, value, 9, color);
         v.setGravity(Gravity.END);
-        line.addView(v, weight1());
-        r.addView(line);
-        if (percent >= 0) {
-            ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-            bar.setMax(100);
-            bar.setProgress(Math.max(0, Math.min(100, percent)));
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 3));
-            bp.topMargin = dp(this, 2);
-            r.addView(bar, bp);
-        }
+        r.addView(v, new LinearLayout.LayoutParams(dp(this, 68), LinearLayout.LayoutParams.WRAP_CONTENT));
         monitorBody.addView(r, gap(1));
+    }
+
+    private int cpuPercent() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/loadavg"))) {
+            String line = r.readLine();
+            if (line != null) {
+                String first = line.split(" ")[0];
+                double load = Double.parseDouble(first);
+                int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+                return (int) Math.max(0, Math.min(100, Math.round(load / cores * 100)));
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    private long networkKbps() {
+        long bytes = TrafficStats.getTotalRxBytes();
+        long now = SystemClock.elapsedRealtime();
+        long kbps = 0;
+        if (bytes != TrafficStats.UNSUPPORTED && lastNetAt > 0 && now > lastNetAt && bytes >= lastNetBytes) {
+            kbps = (bytes - lastNetBytes) / Math.max(1, now - lastNetAt);
+        }
+        lastNetBytes = bytes;
+        lastNetAt = now;
+        return Math.max(0, kbps);
     }
 
     private void renderLog() {
@@ -866,12 +963,37 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
             return;
         }
         for (String line : lines) {
-            int color = line.contains(" ERROR ") ? NeauxTheme.DANGER
-                    : line.contains(" WARN ") ? NeauxTheme.WARN : NeauxTheme.TEXT2;
-            TextView t = NeauxTheme.mono(this, line, 8, color);
-            t.setMaxLines(2);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            logBody.addView(t, full());
+            String time = "";
+            String level = "";
+            String message = line;
+            if (line.startsWith("[")) {
+                int close = line.indexOf("] ");
+                if (close > 1) {
+                    time = line.substring(1, close);
+                    String rest = line.substring(close + 2).trim();
+                    int sp = rest.indexOf(' ');
+                    if (sp > 0) {
+                        level = rest.substring(0, sp);
+                        String body = rest.substring(sp + 1);
+                        int colon = body.indexOf(':');
+                        message = colon >= 0 ? body.substring(colon + 1).trim() : body;
+                    }
+                }
+            }
+            int color = "ERROR".equalsIgnoreCase(level) ? NeauxTheme.DANGER
+                    : "WARN".equalsIgnoreCase(level) ? NeauxTheme.WARN : NeauxTheme.TEXT2;
+            LinearLayout r = row(this);
+            r.setGravity(Gravity.TOP);
+            if (!time.isEmpty()) {
+                TextView t = NeauxTheme.mono(this, "[" + time + "]", 8, NeauxTheme.PRIMARY_DIM);
+                t.setPaddingRelative(0, 0, dp(this, 5), 0);
+                r.addView(t);
+            }
+            TextView m = NeauxTheme.mono(this, message, 9, color);
+            m.setMaxLines(2);
+            m.setEllipsize(TextUtils.TruncateAt.END);
+            r.addView(m, weight1());
+            logBody.addView(r, full());
         }
         if (logScroll != null) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
     }
@@ -880,15 +1002,13 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         if (bottomAgent == null) return;
         boolean access = NeauxService.get() != null;
         int running = hub.runningCount();
-        bottomAgent.setText(running > 0 ? "WORKING " + running : access ? "ONLINE" : "OFFLINE");
+        bottomAgent.setText(running > 0 ? "Working (" + running + ")" : access ? "Online" : "Offline");
         bottomAgent.setTextColor(running > 0 || access ? NeauxTheme.PRIMARY : NeauxTheme.DANGER);
-        bottomAndroid.setText(access ? "ACCESS ON" : "ACCESS OFF");
-        bottomAndroid.setTextColor(access ? NeauxTheme.PRIMARY : NeauxTheme.WARN);
+        bottomAndroid.setText("Android " + Build.VERSION.RELEASE);
+        bottomAndroid.setTextColor(NeauxTheme.SECONDARY);
         Sessions.Session s = hub.sessions.current;
-        bottomTask.setText(s == null ? "NO TASK" : s.running ? "RUNNING" : "IDLE");
+        bottomTask.setText(s == null ? "Idle" : s.running ? "Running" : "Idle");
         bottomTask.setTextColor(s != null && s.running ? NeauxTheme.PRIMARY : NeauxTheme.MUTED);
-        bottomNet.setText(network());
-        bottomNet.setTextColor(NeauxTheme.SECONDARY);
     }
 
     private String network() {
@@ -927,6 +1047,7 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
                 c.addView(action("Installed tools", "phone tools and Linux helpers", () -> open(ToolsActivity.class)));
                 c.addView(action("Device actions", "phone tools and automation", () -> open(PhoneToolActivity.class)));
                 c.addView(action("CLI tools", "full Alpine terminal", () -> open(TerminalActivity.class)));
+                c.addView(action("Skills catalog", "install, enable or build a skill", () -> open(NeauxSkillsActivity.class)));
                 c.addView(action("Tool configuration", "permissions and tool switches", () -> openPage("tools")));
                 break;
             case 2:

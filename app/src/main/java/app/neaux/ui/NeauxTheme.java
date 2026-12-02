@@ -18,7 +18,7 @@ public final class NeauxTheme {
     public static final int SURFACE2 = 0xFF08140A;
     public static final int PRIMARY = 0xFF00FF32;
     public static final int PRIMARY_DIM = 0xFF00A828;
-    public static final int SECONDARY = 0xFF00D9E6;
+    public static final int SECONDARY = 0xFF00E676;
     public static final int DANGER = 0xFFFF3B30;
     public static final int WARN = 0xFFFFB000;
     public static final int TEXT = 0xFFC8FFD2;

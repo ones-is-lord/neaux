@@ -24,6 +24,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import app.neaux.skills.SkillCatalog;
+import app.neaux.skills.SkillRecord;
 import app.neaux.ui.NeauxTheme;
 import app.neaux.ui.NeauxWordmarkView;
 
@@ -2387,10 +2389,10 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
     /** Settings → Skills: instructions the agents share. */
     private View skillsRow() {
         List<String> names = new ArrayList<>();
-        if (Linux.installed(this)) for (Skills.Skill s : Skills.all(this)) names.add("/" + s.name);
+        for (SkillRecord r : SkillCatalog.installed(this)) if (r.enabled) names.add("/" + r.id);
         return navRow(R.drawable.ms_auto_awesome, getString(R.string.skills_title), names.isEmpty()
                 ? getString(R.string.skills_row_none) : android.text.TextUtils.join(" ", names), !names.isEmpty(),
-                SkillsActivity.class);
+                NeauxSkillsActivity.class);
     }
 
     private View navRow(int iconRes, String title, String sub, boolean on, Class<?> screen) {

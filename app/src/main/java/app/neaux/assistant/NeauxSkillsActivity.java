@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -75,6 +76,11 @@ public class NeauxSkillsActivity extends Screen {
         imp.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
         btns.addView(imp, new LinearLayout.LayoutParams(0, dp(this, 46), 1));
+        Button write = button(this, "NEW SKILL", false);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, dp(this, 46), 1);
+        wp.setMarginStart(dp(this, 8));
+        write.setOnClickListener(v -> writeSheet());
+        btns.addView(write, wp);
         body.addView(btns, gap(10));
 
         List<SkillRecord> installed = SkillCatalog.installed(this);
@@ -89,6 +95,50 @@ public class NeauxSkillsActivity extends Screen {
         List<SkillCatalog.Item> featured = SkillCatalog.featured(this);
         body.addView(section("FEATURED · DISCOVERY ONLY"), gap(18));
         for (SkillCatalog.Item i : featured) body.addView(itemRow(i, false), gap(6));
+    }
+
+    private void writeSheet() {
+        LinearLayout c = column(this);
+        c.addView(NeauxTheme.label(this, "NEW SKILL", 15, NeauxTheme.PRIMARY));
+        c.addView(NeauxTheme.mono(this, "Skills are instructions, not programs. The new skill is stored locally and enabled "
+                + "for the agents you select.", 11, NeauxTheme.MUTED), gap(4));
+        EditText name = field("Skill name, e.g. release-notes");
+        EditText desc = field("When should the agent use it?");
+        EditText instructions = field("Instructions the agent should follow");
+        instructions.setMinLines(7);
+        instructions.setGravity(Gravity.TOP | Gravity.START);
+        c.addView(name, gap(12));
+        c.addView(desc, gap(8));
+        c.addView(instructions, gap(8));
+        Button save = button(this, "CREATE SKILL", true);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 48));
+        sp.topMargin = dp(this, 14);
+        c.addView(save, sp);
+        Dialog d = dialog(c);
+        save.setOnClickListener(v -> {
+            try {
+                SkillRecord r = SkillCatalog.create(this, name.getText().toString(), desc.getText().toString(),
+                        instructions.getText().toString());
+                Toast.makeText(this, "Created " + r.name + " (enabled)", Toast.LENGTH_LONG).show();
+                d.dismiss();
+                render();
+            } catch (Exception e) {
+                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+        d.show();
+    }
+
+    private EditText field(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(NeauxTheme.MUTED);
+        e.setTextColor(NeauxTheme.TEXT);
+        e.setTextSize(12);
+        e.setTypeface(android.graphics.Typeface.MONOSPACE);
+        e.setPaddingRelative(dp(this, 10), dp(this, 9), dp(this, 10), dp(this, 9));
+        e.setBackground(NeauxTheme.frame(this, NeauxTheme.BG, NeauxTheme.LINE, false, false));
+        return e;
     }
 
     private View installedRow(SkillRecord r) {
@@ -257,7 +307,7 @@ public class NeauxSkillsActivity extends Screen {
     }
 
     private TextView section(String s) {
-        return NeauxTheme.label(this, "▚ " + s, 12, NeauxTheme.SECONDARY);
+        return NeauxTheme.label(this, "> " + s, 12, NeauxTheme.SECONDARY);
     }
 
     private LinearLayout.LayoutParams gap(int dp) {

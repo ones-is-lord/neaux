@@ -24,7 +24,7 @@ public final class NeauxWordmarkView extends View {
     public NeauxWordmarkView(Context c, AttributeSet attrs) {
         super(c, attrs);
         setLayerType(LAYER_TYPE_SOFTWARE, null);
-        text.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        text.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
         text.setColor(NeauxTheme.PRIMARY);
         text.setFakeBoldText(true);
         text.setTextAlign(Paint.Align.CENTER);
@@ -63,7 +63,7 @@ public final class NeauxWordmarkView extends View {
     protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float size = Math.min(h * 0.74f, w / 5.15f);
+        float size = Math.min(h * 0.76f, w / 5.9f);
         text.setTextSize(size);
         glow.setTextSize(size);
         slice.setTextSize(size);

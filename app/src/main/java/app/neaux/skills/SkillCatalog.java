@@ -136,6 +136,30 @@ public final class SkillCatalog {
         return out;
     }
 
+    /** Writes a new user-authored skill into the catalog and enables it. */
+    public static SkillRecord create(Context c, String name, String description, String instructions) throws Exception {
+        String slug = NeauxStore.slug(name);
+        if (slug.isEmpty()) throw new IllegalArgumentException("A skill needs a name");
+        if (description == null || description.trim().isEmpty()) throw new IllegalArgumentException("A skill needs a description");
+        if (instructions == null || instructions.trim().isEmpty()) throw new IllegalArgumentException("A skill needs instructions");
+        if (find(c, slug) != null) throw new IllegalArgumentException("A skill named " + slug + " already exists");
+        String desc = description.replace('\n', ' ').trim();
+        String md = "---\nname: " + slug + "\ndescription: " + desc + "\n---\n\n" + instructions.trim() + "\n";
+        SkillManifest m = SkillManifest.parse("", md);
+        m.id = slug;
+        m.name = slug;
+        m.version = "0.1.0";
+        m.description = desc;
+        m.body = instructions.trim();
+        SkillValidator.Result v = SkillValidator.validate(m, java.util.Collections.singletonList("SKILL.md"), md.length());
+        if (!v.ok()) throw new IllegalArgumentException(join(v.errors));
+        File d = new File(dir(c), slug);
+        d.mkdirs();
+        NeauxStore.write(new File(d, "SKILL.md"), md);
+        NeauxStore.write(new File(d, "skill.json"), m.json().toString());
+        return record(c, m, "created in Neaux", UNVERIFIED, true, NeauxStore.sha256(md));
+    }
+
     public static SkillRecord installBundled(Context c, String id) throws Exception {
         AssetManager am = c.getAssets();
         String base = "neaux/skills/catalog/" + id + "/";

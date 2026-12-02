@@ -5,7 +5,8 @@ Alpine first. It also fixes the false “no available storage” error, makes th
 storage volumes, adds a background setup gateway, adds durable agent memory, and gives the workstation another pass of
 visual depth.
 
-The release APK is:
+The release APK is available from
+[GitHub Releases](https://github.com/ones-is-lord/neaux/releases/tag/v0.3.0) and in the local build folder:
 
 ```text
 build/neaux-0.3.0-release.apk

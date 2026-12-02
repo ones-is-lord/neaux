@@ -13,6 +13,7 @@ Updated: 2026-12-02
 | Release APK | `build/neaux-0.3.0-release.apk` (6.7 MB) |
 | Release SHA-256 | `2b22a9687bf435a21483d071be005a5b875899cd063f525d2f9977aa092be24a` |
 | Release signing | local `CN=Neaux` key, APK Signature Scheme v2, zipaligned |
+| Release page | https://github.com/ones-is-lord/neaux/releases/tag/v0.3.0 |
 | Build commands | `./tools/build-desktop.sh github` and `./gradlew :app:assembleGithubRelease` |
 | Toolchain | OpenJDK 21, Android build-tools 16, platform android-36 |
 | Result | Resources, link, javac, d8, package and sign all pass |

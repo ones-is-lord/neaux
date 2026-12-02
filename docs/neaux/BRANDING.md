@@ -1,30 +1,50 @@
-# Neaux Branding / Icon Assets
+# Neaux Branding
 
-## What I can use directly
-- **Android launcher icons (source of truth)**: `app/src/main/res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, wired by `app/src/main/res/mipmap-anydpi/ic_launcher.xml`.
-- **SVG/vector masters**: best for me. I can read SVG paths and convert to Android VectorDrawable XML.
-- **Raster PNG/WebP**: I can inspect file size/dimensions and place them in repo, but I cannot visually judge aesthetics like a human; use SVG/XML for icons you want me to wire precisely.
+## Palette
 
-## What to give me
+`NeauxTheme` is the source of truth.
 
-| Asset | Preferred format | Target |
+| Token | Value | Use |
 |---|---|---|
-| Adaptive icon foreground | SVG (108x108 canvas) | `res/drawable/ic_launcher_foreground.xml` |
-| Adaptive icon background | SVG or solid/gradient spec | `res/drawable/ic_launcher_background.xml` |
-| Monochrome icon | SVG (single-color silhouette) | `res/drawable/ic_launcher_monochrome.xml` |
-| Wordmark/logo | SVG | `assets/brand/logo-*.svg`, docs/README |
-| Store icon | PNG 512x512 | `fastlane/metadata/.../images/icon.png` |
-| Feature graphic | PNG 1024x500 | `fastlane/metadata/.../images/featureGraphic.png` |
-| Splash/wallpaper defaults | PNG/WebP 1080x2400 | `app/src/main/res/drawable-nodpi/` or assets |
-| Fonts | OTF/TTF + license | `app/src/main/res/font/` + `docs/neaux/THIRD_PARTY.md` |
+| `BG` | `#050805` | App background |
+| `SURFACE` | `#0B120D` | Cards and bars |
+| `SURFACE2` | `#101A13` | Secondary surfaces |
+| `PRIMARY` | `#00FF41` | Matrix green, active controls |
+| `PRIMARY_DIM` | `#00A82B` | Dim green |
+| `SECONDARY` | `#00E5FF` | Cyan accents |
+| `DANGER` | `#FF3B30` | Destructive actions |
+| `WARN` | `#FFB000` | Warnings |
+| `TEXT` | `#B8FFC6` | Primary text |
+| `TEXT2` | `#78C98A` | Secondary text |
+| `MUTED` | `#4E8A5C` | Disabled and metadata text |
 
-## Neaux visual direction
-- Matrix-inspired: deep black/charcoal + neon green/cyan.
-- Suggested palette: bg `#050805`, surface `#0B120D`, primary `#00FF41`, secondary `#00E5FF`, danger `#FF3B30`.
-- Keep launcher icon simple; fine Matrix-rain detail disappears at small sizes.
-- Adaptive icon safe zone: keep important content inside 66dp center of 108dp canvas.
+`NeauxGridDrawable` paints the faint 24 dp grid behind the workstation and module screens. Panels use 2 dp corners
+and one-pixel borders to keep the terminal look.
 
-## Handoff workflow
-1. Drop files in `/sdcard/mr. Anderson/neaux/assets/brand/inbox/`.
-2. Tell me which file maps to which asset.
-3. I’ll convert/optimize, wire into Android resources, and update previews/docs.
+## Launcher icon
+
+| Resource | Path |
+|---|---|
+| Adaptive icon | `app/src/main/res/mipmap-anydpi/ic_launcher.xml` |
+| Background | `app/src/main/res/drawable/ic_launcher_background.xml` |
+| Foreground | `app/src/main/res/drawable-nodpi/ic_launcher_foreground.png` |
+| Monochrome | `app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png` |
+
+Source art:
+
+- `assets/brand/neaux-icon-master.svg`
+- `assets/brand/neaux-wordmark.svg`
+- `assets/brand/neaux-icon-512.png`
+
+The icon is generated from the supplied reference art. Keep important detail inside the adaptive-icon safe zone;
+fine Matrix rain disappears at small sizes.
+
+## Typography
+
+Screens use the platform monospace face with bold labels and letter spacing for headers. No custom font is bundled,
+so there is no font license to track.
+
+## Strings
+
+`app_name` is `Neaux`. Buddy remains in attribution, command names (`ssh buddy`), Linux paths (`/root/.buddy`) and
+upstream log tags for compatibility. Do not rename those without a migration plan.

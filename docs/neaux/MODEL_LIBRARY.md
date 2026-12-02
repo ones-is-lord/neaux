@@ -1,42 +1,65 @@
 # Neaux Model Library
 
-## Goals
-- Local-first GGUF library for on-device use.
-- Easy model discovery/search/download from multiple sources.
-- Clear runability guidance for the user's device.
-- Keep BYOK/cloud model options.
+The model library imports local GGUF files and tells the user how well the device can run them. It does not download
+models or run inference itself; inference stays with the existing Buddy/Linux agent stack.
 
-## Sources (v1 adapters)
-| Source | Search | Download | Cards/metadata |
-|---|---|---|---|
-| Hugging Face Hub | `GET /api/models?search=&filter=gguf&...` | file/sibling download | README/model card, config, tags, license, siblings |
-| Ollama library | catalog/search adapter | pull/import where possible | model details, tags, sizes |
-| LM Studio catalog | catalog adapter | download/import | model metadata |
-| Direct URL | user-supplied | HTTP(S) download | inferred from GGUF + user input |
-| Local import | SAF/file picker | copy/link into library | GGUF header/metadata |
+## Import
 
-## Unified Model Card
-Merge:
-- source metadata (author, license, likes/downloads, updated, tags, original card)
-- GGUF metadata (arch, quant, context, tokenizer, chat template, vision/mmproj, MoE, split)
-- Neaux local probe (load ok, tok/s, memory peak, tool-call JSON pass, recommended ctx)
-- runability score (`Runs well`, `Tight`, `Maybe`, `Won't run`)
+`NeauxModelsActivity` opens Android's document picker. `ModelCatalog.importUri()`:
 
-## Runability Estimator
-Inputs: total RAM, available RAM, free storage, CPU/GPU/NPU, backend, model size, quant, context target, KV cache estimate, mmproj size.
-Output: score + reasons + recommended settings.
+1. Accepts only a `.gguf` file.
+2. Streams it to `files/neaux/models/.import.part`, rejecting files over 16 GB or when free storage would drop below
+   a 256 MB reserve.
+3. Computes SHA-256 while copying.
+4. Parses the GGUF header and metadata with `GgufMetadata`.
+5. Renames the file to a unique slug under `files/neaux/models/`.
+6. Stores a `ModelRecord` in `files/neaux/models/index.json`.
+
+The record keeps the display name, file name, path, byte size, SHA-256, import time, source, raw metadata JSON,
+split label, runability verdict, reason and recommended context.
+
+## GGUF parsing
+
+`GgufMetadata.read(File)` reads the GGUF magic, version, tensor and metadata counts, and the metadata key/value table.
+It extracts the common keys used by the UI, including architecture, name, quantization/file type, context length,
+license and split information. A bad magic or truncated header produces an error instead of a partial record.
+
+## Runability estimate
+
+`Runability.estimate()` uses:
+
+- total and available RAM from `ActivityManager.MemoryInfo`
+- free app storage from `StatFs`
+- model size
+- context length from metadata
+- a KV-cache allowance of at least 256 MB or 1/8 of the model size
+
+Verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `Runs well` | Available RAM is at least 1.5x the estimate and storage has headroom |
+| `Tight` | Available RAM meets the estimate; close other apps first |
+| `Maybe` | Total RAM meets the estimate but available RAM does not; a smaller context may work |
+| `Won't run` | Not enough RAM or storage |
+
+The recommended context is capped at the model's context length and 8192, and lowered to 4096 or 2048 on
+low-memory devices. This is a heuristic, not a benchmark. Re-check after memory conditions change.
 
 ## Storage
-- Managed library: app private/external app storage.
-- User-visible local copy: Downloads/Neaux Models or user-selected SAF directory.
-- DB index: Room/SQLite metadata; SHA-256; provenance; probe results.
 
-## Onboarding Recommendations
-Recommend Wi-Fi. Show device tier and suggested starter models:
-- Low RAM: small 1B-3B quantized GGUF
-- Mid RAM: 4B-8B quantized
-- High RAM/NPU: larger 8B+ or fast multimodal where supported
+| Path | Contents |
+|---|---|
+| `files/neaux/models/index.json` | Model records |
+| `files/neaux/models/<id>.gguf` | Imported model file |
+| `files/neaux/models/.import.part` | Temporary copy during import |
 
-Users can skip and import later.
+Deleting a model removes its index entry and its GGUF file.
 
-> **Gemini handoff note (2026-11-28):** This doc is design intent. For current implementation status and exact next steps, use `STATUS.md`, `TODO.md`, and `docs/neaux/GEMINI_FINISH_PLAN.md`. Do not treat scaffolded market/catalog items as complete.
+## Not implemented
+
+- Model search or download from Hugging Face, Ollama, LM Studio or a direct URL.
+- Download progress, cancel, resume or checksum verification against a remote source.
+- Grouping split GGUF files (`-00001-of-000NNNNN`) into one model; the split label is recorded but files are separate.
+- Running a model from this screen. The existing agent runtime handles execution.
+- Benchmarking tokens per second or tool-call accuracy.

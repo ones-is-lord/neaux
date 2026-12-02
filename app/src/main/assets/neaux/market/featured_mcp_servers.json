@@ -1,0 +1,35 @@
+[
+  {
+    "id": "cloudflare-docs",
+    "name": "Cloudflare Docs",
+    "description": "Search Cloudflare documentation over a remote MCP endpoint.",
+    "url": "https://docs.mcp.cloudflare.com/mcp",
+    "transport": "streamable-http",
+    "trustTier": "community-indexed",
+    "license": "See provider terms",
+    "source": "public endpoint",
+    "notes": "Verify the endpoint and terms before enabling."
+  },
+  {
+    "id": "sentry",
+    "name": "Sentry",
+    "description": "Query Sentry issues and projects over a remote MCP endpoint.",
+    "url": "https://mcp.sentry.dev/mcp",
+    "transport": "streamable-http",
+    "trustTier": "community-indexed",
+    "license": "See provider terms",
+    "source": "public endpoint",
+    "notes": "Requires the provider's sign-in; Neaux never stores that token in logs."
+  },
+  {
+    "id": "github",
+    "name": "GitHub",
+    "description": "GitHub's hosted MCP endpoint for repository tools.",
+    "url": "https://api.githubcopilot.com/mcp/",
+    "transport": "streamable-http",
+    "trustTier": "reference",
+    "license": "See provider terms",
+    "source": "public endpoint",
+    "notes": "Requires a GitHub credential. Reference entry only until you add it yourself."
+  }
+]

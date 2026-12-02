@@ -1,0 +1,34 @@
+[
+  {
+    "id": "bundled",
+    "name": "Bundled Neaux catalog",
+    "type": "bundled",
+    "trustTier": "verified",
+    "url": "assets/neaux/skills/catalog",
+    "notes": "Shipped with the app. Still disabled until the user enables it."
+  },
+  {
+    "id": "agentskills",
+    "name": "Agent Skills specification",
+    "type": "spec",
+    "trustTier": "reference",
+    "url": "https://agentskills.io",
+    "notes": "Format reference for SKILL.md frontmatter and discovery."
+  },
+  {
+    "id": "anthropics-skills",
+    "name": "anthropics/skills",
+    "type": "git",
+    "trustTier": "reference",
+    "url": "https://github.com/anthropics/skills",
+    "notes": "Examples with mixed licensing. Import a single skill only after checking its license and contents."
+  },
+  {
+    "id": "skills-sh",
+    "name": "skills.sh",
+    "type": "index",
+    "trustTier": "community-indexed",
+    "url": "https://skills.sh",
+    "notes": "Discovery only. Neaux never auto-installs from an index; fetch the source and validate it first."
+  }
+]

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "official-registry",
+    "name": "Official MCP Registry",
+    "type": "registry",
+    "trustTier": "community-indexed",
+    "url": "https://registry.modelcontextprotocol.io",
+    "notes": "Primary discovery source. Registry metadata is not proof that a remote endpoint is owned by the publisher."
+  },
+  {
+    "id": "registry-repo",
+    "name": "modelcontextprotocol/registry",
+    "type": "git",
+    "trustTier": "reference",
+    "url": "https://github.com/modelcontextprotocol/registry",
+    "notes": "Schema, publishing rules and API documentation."
+  },
+  {
+    "id": "reference-servers",
+    "name": "modelcontextprotocol/servers",
+    "type": "git",
+    "trustTier": "reference",
+    "url": "https://github.com/modelcontextprotocol/servers",
+    "notes": "Reference implementations. Many are packages or stdio servers, not directly installable on Android."
+  },
+  {
+    "id": "manual-json",
+    "name": "User JSON / URL",
+    "type": "manual",
+    "trustTier": "user-unverified",
+    "url": "",
+    "notes": "Power-user import. Validate strictly and confirm before saving. Never log secrets."
+  }
+]

@@ -19,7 +19,7 @@
 #   buddy-run <token> transcript <claude|codex> <file>   last messages of a session (buddy_transcript)
 #   buddy-run <token> adopt <session> <claude|codex> <agent-session-id>  continue that session as a Buddy chat
 # Every event sent to the bubble carries "buddy_session" so the app can route it.
-HELPER_VERSION=40
+HELPER_VERSION=41
 set -u
 export PATH=$HOME/.local/bin:$HOME/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # The claude launcher sets BUN_OPTIONS with a path relative to its folder; never inherit a stale one.
@@ -454,6 +454,27 @@ if [ -n "${FOLDER:-}" ]; then
     FOLDER=""
   fi
 fi
+# A chat's own folder (Buddy made it for this chat: work/chats/<name>). One that is still empty when the run ends is
+# taken away again (most chats never write a file), unless another run started in it meanwhile (a fork shares it).
+OWN=0
+case "${FOLDER:-}" in chats/*/*) ;; chats/*) [ "$CWD" != "$W" ] && OWN=1 ;; esac # (a folder inside one is a project)
+printf '%s\n%s\n' "${FOLDER:-}" "$$" > "$S/cwd" # (with this run's own pid: it counts from now, not from its agent's start)
+drop_empty_own() {
+  rm -f "$S/cwd"
+  [ "$OWN" = 1 ] || return 0
+  local o f p
+  for o in "$D"/sessions/*/cwd; do
+    [ -f "$o" ] || continue
+    f=; p=
+    { IFS= read -r f; IFS= read -r p; } < "$o" 2>/dev/null
+    # another run in this folder, or in one inside it (a team's member): theirs too. A mark whose run is gone,
+    # killed before it could take it down, doesn't count
+    case "$f" in "${FOLDER:-}"|"${FOLDER:-}"/*) [ -n "$p" ] && kill -0 "$p" 2>/dev/null && return 0 ;; esac
+  done
+  # empty folders inside it (a team's that wrote nothing) go first; rmdir never takes a file
+  cd / && { find "$CWD" -depth -mindepth 1 -type d -exec rmdir {} \; 2>/dev/null; rmdir "$CWD" 2>/dev/null; }
+  return 0
+}
 # How a run ended when the agent itself said nothing: shown only if the run reported no error and wasn't stopped.
 quiet_end() { jq -cn --arg text "$1" --arg s "$SID" '{type:"buddy_error",text:$text,quiet:true,buddy_session:$s}' | post; }
 event() { jq -cn --arg type "$1" --arg text "${2:-}" --arg s "$SID" '{type:$type,text:$text,buddy_session:$s}' | post; }
@@ -482,7 +503,7 @@ fi
 # From here this run says buddy_done however it ends: at its end, on an early exit, or stopped from outside (then the
 # agent and what it started are stopped first). Only a kill -9 of this script says nothing: the app notices that.
 RUN=""
-trap 'event buddy_done' EXIT
+trap 'drop_empty_own; event buddy_done' EXIT
 trap '[ -n "$RUN" ] && kill_tree "$RUN"; rm -f "$S/pid"; exit 1' TERM INT HUP
 
 if [ -n "$SVC" ] && [ ! -s "$D/providers/$SVC.json" ]; then
@@ -514,6 +535,26 @@ $(printf -- '- %s\n' "${ATT[@]}")]"
 fi
 
 SYSTEM=$(cat "$D/system-prompt.md" 2>/dev/null)
+# the mark of what the user adds mid-task carries this chat's code (Buddy wrote it; see Untrusted.java): a page or a
+# message that writes a line like the mark doesn't know it
+UPD=""
+[ -s "$S/update-code" ] && UPD=$(tr -cd 'a-f0-9' < "$S/update-code" | cut -c1-12)
+# Codex and Antigravity get these instructions with a conversation's first message only. One that goes on was told the
+# code of then: none before Buddy 2.6.1 or in a thread taken over from outside, another phone's after a backup was
+# restored. That is the code Buddy has to mark with, so it goes back into update-code, which Buddy reads for each mark.
+case "$BACKEND" in
+  codex|agy)
+    conv=$S/codex-thread
+    [ "$BACKEND" = agy ] && conv=$S/agy-conversation
+    if [ -s "$conv" ]; then
+      UPD=""
+      [ -s "$S/update-code.told" ] && UPD=$(tr -cd 'a-f0-9' < "$S/update-code.told" | cut -c1-12)
+      printf '%s' "$UPD" > "$S/update-code"
+    else
+      printf '%s' "$UPD" > "$S/update-code.told"
+    fi ;;
+esac
+[ -n "$UPD" ] && SYSTEM=${SYSTEM//\[BUDDY_USER_UPDATE\]/[BUDDY_USER_UPDATE $UPD]}
 # In a project folder, Codex, Antigravity and Copilot no longer read the workspace's AGENTS.md by themselves (measured
 # in a plain folder and in a git one; Claude Code, OpenCode and Pi still do, Grok never did): it comes with Buddy's
 # instructions, so the user's own lines in it (#61) hold in every project.
@@ -529,6 +570,10 @@ PERMS=$(cat "$D/permissions.md" 2>/dev/null)
 [ -n "$PERMS" ] && SYSTEM="$SYSTEM
 
 $PERMS"
+NEAUX=$(cat "$D/neaux-prompt.md" 2>/dev/null)
+[ -n "$NEAUX" ] && SYSTEM="$SYSTEM
+
+$NEAUX"
 # the background browser (Settings): its tools and when to use them, while it is on; never in a rule run
 BROWSER=0
 [ -e "$D/browser-on" ] && [ "$DEV" != rule ] && BROWSER=1
@@ -540,11 +585,15 @@ if [ "$DEV" = 1 ]; then
 
 Linux tools are ON in this chat: you may run shell commands and create or edit files. $(if [ "$CWD" = "$W" ]; then
   echo "Work inside $W (one folder per project)."
+elif [ "$OWN" = 1 ]; then
+  echo "This chat has a folder of its own, $CWD: you start there, and what it makes stays inside it (one folder per app or project in it). The user's other projects are in $W: when they name one, work on it there and say so."
 else
   echo "This chat belongs to the project in $CWD: you start there, and its work stays inside it. $W is the workspace it is in (one folder per project)."
 fi)
 $(if [ "$CWD" = "$W" ]; then
   echo "Before building an Android app, read the android-app skill (Claude Code) or AGENTS.md (Codex, OpenCode, Antigravity, Grok, Copilot, Pi) in $W and follow it."
+elif [ "$OWN" = 1 ]; then
+  echo "Before building an Android app, read $W/.claude/skills/android-app/SKILL.md and follow it; where it says ~/.buddy/work/<appname>, the app's folder here is $CWD/<appname>."
 else # (from a project folder not every agent lists the workspace's skill: measured, Claude Code and Copilot in a git one)
   echo "Before building an Android app, read $W/.claude/skills/android-app/SKILL.md and follow it; where it says ~/.buddy/work/<appname>, this chat's app folder is $CWD."
 fi)
@@ -558,13 +607,6 @@ elif [ "$DEV" = 0 ]; then
 
 Linux tools are off in this chat: no shell commands or file edits. If the user asks for something that needs them
 (building an app, running commands), tell them to turn on Linux tools with the chip under this chat's title, then ask again."
-fi
-
-# Neaux prompt stack (Global/System/Agent/Profile/Project/Skills-runtime). Written per session by the app.
-if [ -s "$S/neaux-prompt-stack.md" ]; then
-  SYSTEM="$SYSTEM
-
-$(cat "$S/neaux-prompt-stack.md")"
 fi
 
 # Buddy's shared skills (Settings, Skills) live in ~/.agents/skills, where Codex and OpenCode look: Claude Code gets a
@@ -610,10 +652,15 @@ run_claude() {
     "Read(/$HOME/.agents/skills/**)" "Read(/$HOME/.claude/skills/**)")
   [ "$DEV" = rule ] && tools=("mcp__phone")
   for n in $(jq -r '.[].name' <<<"$EXTRA"); do tools+=("mcp__$n"); done
-  # Claude Code's own sub-agents (Agent, once Task) are off: Buddy can't show them, give each a screen or keep them to
-  # looking things up. The phone server's team tool adds helpers the user sees and can open.
-  local deny=(--disallowedTools "Agent" "Task")
-  [ "$DEV" = rule ] && deny=(--disallowedTools "Agent" "Task" "Bash" "WebFetch" "WebSearch" "Write" "Edit" "NotebookEdit" "Skill")
+  # Claude Code's own sub-agents (Agent, once Task) are on, as the other agents' are: Buddy doesn't show them, so the
+  # instructions keep screen work to the agent itself and to the team tool's members, which the user sees and can open.
+  # A notification rule's run has only the phone.
+  local deny=()
+  [ "$DEV" = rule ] || tools+=("Agent" "Task")
+  # (--tools "" takes Claude Code's own tools away, the phone's stay: without it Read, Glob and Grep still ran in the
+  # run's folder, as they need no approval there, and a message could ask for a workspace file in the reply)
+  [ "$DEV" = rule ] && deny=(--tools "" --disallowedTools "Agent" "Task" "Bash" "WebFetch" "WebSearch" "Write" "Edit"
+    "NotebookEdit" "Skill" "Read" "Glob" "Grep" "LS" "NotebookRead")
   [ "$DEV" = 1 ] && tools+=("Bash" "Read" "Write" "Edit" "Glob" "Grep" "Skill")
   local args=(-p "$MSG" --output-format stream-json --verbose
     --mcp-config "$mcp" --strict-mcp-config
@@ -672,7 +719,8 @@ run_codex() {
   # real context size
   if [ -n "$SVC" ]; then
     # another service than OpenAI's own: none of the ChatGPT plan's extras (apps, sub-agents, goals), which its
-    # models weren't made for, and whose ~200 KB of tool descriptions swamp a local model
+    # models weren't made for, and whose ~200 KB of tool descriptions swamp a local model (the one place Codex's own
+    # sub-agents stay off)
     [ "$(jq -r '.openai_own // false' "$D/providers/$SVC.json" 2>/dev/null)" = true ] \
       || cfg+=(-c features.apps=false -c features.multi_agent=false -c features.goals=false -c features.tool_suggest=false)
     # a model on the user's own computer can read for many minutes before its first word: 15, as Buddy waits
@@ -788,7 +836,11 @@ tool, it's not missing, call it again in your next step." > "$S/system.md"
       if [ -n "$ocv" ] && [ "$(printf '%s\n2.3.0\n' "$ocv" | sort -V | head -1)" = 2.3.0 ]; then
         rm -f "$g"
       else # (a version it can't tell is taken as an older one: the prompt twice beats none)
+        # one file for every chat, and chats run at the same time: it names no chat's code (another chat's would
+        # make this one's agent dismiss what the user adds), and Buddy then marks this chat's updates plainly
+        sed -i 's/\[BUDDY_USER_UPDATE [a-f0-9]*\]/[BUDDY_USER_UPDATE]/g' "$S/system.md"
         mkdir -p "${g%/*}" && { echo '<!-- buddy -->'; cat "$S/system.md"; } > "$g"
+        : > "$S/update-code"
       fi
     fi
   fi
@@ -807,8 +859,8 @@ tool, it's not missing, call it again in your next step." > "$S/system.md"
     # lite: only the phone tools. Not those OpenCode has itself, nor those of MCP servers in the OpenCode config of
     # the user (one there for reverse engineering came to ~245k tokens, five times the window of a small model: #67).
     # The last matching entry wins, so "*" goes first. (OpenCode keeps its skill tool whatever this says.)
-    + (if $lite == "1" then {tools:({"*":false, "phone_*":true}
-        + (if $att == "0" then {} else {read:true} end))} else {} end)') # (attachments are opened with read)
+    + (if $lite == "1" or $dev == "rule" then {tools:({"*":false, "phone_*":true}
+        + (if $att == "0" or $dev == "rule" then {} else {read:true} end))} else {} end)') # (attachments are opened with read; a rule's run reads no files)
   # a service saved in Buddy: a provider of its own, pointed at the relay (OpenAI-style when it has that address)
   if [ -n "$SVC" ]; then
     cfg=$(jq -c --argjson c "$cfg" --arg url "$URL/llm/$SVC" --arg t "$TOKEN" --arg id "buddy-$SVC" '
@@ -1114,7 +1166,8 @@ optional one: $sigs}). You don't need search_tool for them.$(mcp_extra_note | se
     *) if [ -d "$S/files" ]; then args+=(--tools read_file,web_search,web_fetch); else args+=(--tools web_search,web_fetch); fi
        args+=(--allow WebFetch) ;;
   esac
-  [ "$DEV" = 1 ] || args+=(--no-subagents --no-plan)
+  [ "$DEV" = 1 ] || args+=(--no-plan) # (its own sub-agents stay on, as the other agents'; not in a rule's run,
+  [ "$DEV" = rule ] && args+=(--no-subagents) # which handles someone else's message with the phone only)
   [ -s "$S/grok-session" ] && args+=(-r "$(cat "$S/grok-session")")
   [ -n "${MODEL:-}" ] && args+=(-m "$MODEL")
   [ -n "${EFFORT:-}" ] && args+=(--effort "$EFFORT")
@@ -1199,12 +1252,13 @@ run_copilot() {
     --no-ask-user --no-auto-update)
   for n in $(jq -r '.[].name' <<<"$EXTRA"); do args+=(--allow-tool "$n"); done
   case "$DEV" in
-    1) args+=(--allow-all --excluded-tools task read_agent list_agents write_agent) ;;
+    1) args+=(--allow-all) ;; # (its own sub-agents too: task and the *_agent tools, as the other agents')
     rule) args+=(--available-tools phone --disable-builtin-mcps) ;;
     *) # a file is only read inside the folders it is given: the attachments, and a copy of Buddy's guide, whose
        # path the instructions name instead (the rest of ~/.buddy has other chats' files)
        cp -f "$D/GUIDE.md" "$c/read/GUIDE.md" 2>/dev/null && sys=${sys//$D\/GUIDE.md/$c/read/GUIDE.md}
-       args+=(--available-tools phone $(jq -r '.[].name' <<<"$EXTRA") view web_fetch skill --allow-all-urls
+       args+=(--available-tools phone $(jq -r '.[].name' <<<"$EXTRA") view web_fetch skill task read_agent list_agents
+         write_agent --allow-all-urls
          --add-dir "$c/read" --disallow-temp-dir --disable-builtin-mcps)
        [ -d "$S/files" ] && args+=(--add-dir "$S/files") ;;
   esac

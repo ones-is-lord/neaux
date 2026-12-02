@@ -1,85 +1,101 @@
 # Neaux Architecture
 
-## Overview
-Neaux extends Buddy's Android + Accessibility + local MCP + Linux/proot + agent runtime foundation into a modular, policy-driven agent platform.
+Neaux is an Android app forked from Buddy Android (Apache-2.0). It keeps Buddy's accessibility service, Linux/proot
+bridge, MCP client and chat runtime, and adds a Matrix workstation plus four file-backed modules: local models,
+a layered prompt stack, skills, and DGAF.
+
+This page describes the code that exists today. Anything not listed under "Implemented" is still design intent.
+
+## Runtime shape
 
 ```text
-+-----------------------------------------------------------------------------------+
-|                                      Neaux UI                                     |
-|  Chat/Agent Pane | Split Terminal/Log Pane | Settings | Model Library | Skills    |
-|  DGAF banner + kill switch + undo last + device map + file manager               |
-+-----------------------------------------------------------------------------------+
-                 |                     |                          |
-                 v                     v                          v
-+------------------------+   +----------------------+   +---------------------------+
-| Task/Agency Engine     |   | Prompt Stack Engine  |   | Skill/MCP Registry        |
-| task scope, budgets,   |   | Global/System/Agent/ |   | SKILL.md + skill.json     |
-| DGAF policy, audit     |   | Project/Skills/User  |   | MCP servers, trust tiers  |
-+------------------------+   +----------------------+   +---------------------------+
-                 |                     |                          |
-                 +---------------------+--------------------------+
-                                       v
-+-----------------------------------------------------------------------------------+
-|                               Unified AgentAdapter                                |
-| Local GGUF Agent | OpenHands Cloud | BYOK Providers | CLI Agents | IDE Adapters   |
-+-----------------------------------------------------------------------------------+
-          |                    |                     |                    |
-          v                    v                     v                    v
-+------------------+  +------------------+  +------------------+  +----------------+
-| llama.cpp/GGUF   |  | OpenHands API    |  | Buddy/Linux      |  | AndroidIDE/Xed |
-| model runtime    |  | web wrapper      |  | proot bridges    |  | Acode/Termux   |
-+------------------+  +------------------+  +------------------+  +----------------+
-                                       |
-                                       v
-+-----------------------------------------------------------------------------------+
-|                                   Tool Bus / MCP                                  |
-| Accessibility tools | Files | USB/Serial | Model library | Shell | Network | IDE   |
-+-----------------------------------------------------------------------------------+
-                                       |
-                                       v
-+-----------------------------------------------------------------------------------+
-|                           Policy, Audit, Secrets, Storage                         |
-| DGAF pre-grant matrix | action journal/undo | encrypted vault | logs | backups    |
-+-----------------------------------------------------------------------------------+
+Launcher
+  NeauxWorkstationActivity
+    |-- MainActivity (chat) -------- Buddy chat + agent runtime
+    |-- NeauxConsoleActivity ------- shared event log
+    |-- NeauxModelsActivity -------- GGUF import and runability
+    |-- NeauxPromptsActivity ------- prompt layers and profiles
+    |-- NeauxSkillsActivity -------- install, validate, enable
+    |-- NeauxMcpActivity ----------- featured endpoints and sources
+    |-- NeauxDgafActivity ---------- consent, scope, readiness, audit
+    |-- FilesActivity / TerminalActivity / SetupActivity (Buddy)
+
+Agent run
+  Helper.writePromptStack()
+    -> PromptComposer.compose()
+    -> copy enabled skills to /root/.buddy/neaux-skills/
+    -> write /root/.buddy/neaux-prompt.md
+  linux/buddy-run
+    -> append /root/.buddy/neaux-prompt.md to the agent SYSTEM prompt
 ```
 
-## Core Modules
+## Packages
 
-| Module | Responsibility | Initial package |
-|---|---|---|
-| `core` | app wiring, config, feature flags, event bus | `app.neaux.core` |
-| `dgaf` | experimental mode, capability matrix, warnings, policy, audit | `app.neaux.dgaf` |
-| `models` | GGUF import, search adapters, downloads, cards, runability | `app.neaux.models` |
-| `prompts` | Global/System/Agent/Project stack, composer, guidance | `app.neaux.prompts` |
-| `skills` | SKILL.md+skill.json parsing, wizard, catalog, validation, source adapters | `app.neaux.skills` |
-| `agents` | AgentAdapter interface and implementations | `app.neaux.agents` |
-| `ide` | AndroidIDE/Xed/Acode/Termux adapters | `app.neaux.ide` |
-| `files` | SAF/internal storage/upload/attach/manage/export | `app.neaux.files` |
-| `device` | device map, USB/serial scan, capability detection | `app.neaux.device` |
-| `undo` | action journal, snapshots, best-effort rollback | `app.neaux.undo` |
-| `diag` | self-repair/diagnostics/setup/tweak | `app.neaux.diag` |
-| `ui` | Matrix theme, customization, split panes, terminal/log | `app.neaux.ui` |
+| Package | Responsibility |
+|---|---|
+| `app.neaux.assistant` | Screens, `NeauxService`, `Helper`, `NeauxApp`, `BuildInfo`; Buddy-derived runtime and UI |
+| `app.neaux.core` | `NeauxStore`: files, JSON, SHA-256, console log and formatting |
+| `app.neaux.dgaf` | `DgafManager`: opt-in state, scope, capability readiness, hash-chained audit |
+| `app.neaux.models` | `GgufMetadata`, `ModelRecord`, `ModelCatalog`, `Runability` |
+| `app.neaux.prompts` | `PromptLayer`, `PromptRecord`, `PromptProfile`, `PromptStore`, `PromptComposer`, `PromptGuidance` |
+| `app.neaux.skills` | `SkillManifest`, `SkillValidator`, `SkillRecord`, `SkillCatalog` |
+| `app.neaux.mcp` | `McpCatalog`: featured endpoints and discovery-source metadata from assets |
+| `app.neaux.ui` | `NeauxTheme` palette/helpers and `NeauxGridDrawable` |
 
-## Data Flow
-1. User creates/selects task and prompt stack.
-2. Agency engine resolves active policy (normal or DGAF experimental).
-3. AgentAdapter receives task + prompt stack + available tools.
-4. Tool calls pass through Policy Engine -> Audit Log -> Tool Bus.
-5. Results/events stream to split terminal/log pane and chat pane.
-6. Undo journal records reversible operations and restore points.
+## Data flow
 
-## Policy Model
-- **Normal mode**: Buddy-style approvals and scoped permissions.
-- **DGAF mode**: all obtainable capabilities pre-granted by user; in-app agent approvals auto-approved for on-task actions; all actions audited; kill switch always available.
+1. A module screen reads and writes JSON through `NeauxStore`.
+2. Every meaningful event is appended to `files/neaux/console.log`, which the Console screen tails.
+3. Before an agent run, `Helper` composes the prompt stack, copies enabled skills into the Linux root, and writes the
+   composed text to `/root/.buddy/neaux-prompt.md`.
+4. `linux/buddy-run` appends that file to the agent system prompt for every backend it supports.
+5. DGAF state is included as a prompt layer. DGAF does not yet intercept the runtime approval path; see
+   `docs/neaux/DGAF.md`.
 
 ## Storage
-- Room/SQLite for metadata: models, skills, prompts, tasks, audit index, device profiles.
-- Encrypted storage for secrets/API keys/tokens.
-- Managed model/library files in app storage; optional user-visible exports/copies.
-- Action journal snapshots in guarded local storage with retention limits.
 
-## Android Studio / Gradle
-- Keep Gradle/Kotlin/AGP compatible with Android Studio.
-- Prefer modular packages now; consider Gradle feature modules later (`:core`, `:models`, `:dgaf`) when codebase grows.
+App-private storage, under `files/neaux/`:
 
-> **Gemini handoff note (2026-11-28):** This doc is design intent. For current implementation status and exact next steps, use `STATUS.md`, `TODO.md`, and `docs/neaux/GEMINI_FINISH_PLAN.md`. Do not treat scaffolded market/catalog items as complete.
+| Path | Contents |
+|---|---|
+| `console.log` | Shared event log, capped at 512 KiB |
+| `dgaf/audit.jsonl` | Hash-chained DGAF audit entries |
+| `prompts/records.json` | Prompt layer records |
+| `prompts/profiles.json` | Specialist profiles |
+| `prompts/bindings.json` | Default profile and other bindings |
+| `models/index.json` | Imported model records |
+| `models/*.gguf` | Imported model files |
+| `skills/index.json` | Installed skill records |
+| `skills/<id>/` | `SKILL.md`, `skill.json` and validated assets |
+
+Linux-visible files:
+
+| Path | Contents |
+|---|---|
+| `/root/.buddy/neaux-prompt.md` | Composed prompt stack for the next agent run |
+| `/root/.buddy/neaux-skills/<id>/` | Enabled skills, refreshed before each run |
+
+## Implemented
+
+- Matrix workstation with module cards, status strip, DGAF banner and bottom navigation.
+- Shared console log and export/clear controls.
+- GGUF import from Android's document picker, SHA-256, metadata parsing and a RAM/storage runability estimate.
+- Layered prompt records, built-in specialist profiles, composition preview, guidance and JSON export/import.
+- Skill import from `.zip` or a raw `SKILL.md`, manifest validation, trust labels and explicit enable/disable.
+- MCP catalog metadata for featured remote endpoints and discovery sources; remote HTTP endpoints can be added to
+  Buddy's existing MCP server editor.
+- DGAF opt-in with two warnings, a 45-second lock, kill switch, pause/resume, task scope, capability readiness and a
+  hash-chained audit view.
+- Matrix palette, grid background and launcher icon.
+
+## Not implemented
+
+- Room/SQLite storage; Neaux uses JSON files.
+- Encrypted secret vault.
+- Undo journal or rollback for agent actions.
+- Model download manager, Hugging Face/Ollama/LM Studio adapters, or split-GGUF grouping.
+- Live MCP registry search; the catalog is bundled JSON plus the existing MCP editor.
+- Code-level DGAF auto-approval and task-scope enforcement in the tool policy path.
+- Agent/IDE adapters and instrumentation tests.
+
+See `STATUS.md` for verified build results and `TODO.md` for the remaining work.

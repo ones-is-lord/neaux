@@ -1,0 +1,13 @@
+{
+  "id": "android-ui-debug",
+  "name": "Android UI debug",
+  "version": "1.0.0",
+  "description": "Diagnose an Android screen before tapping: read the hierarchy, identify the real control, and verify the result.",
+  "author": "Neaux contributors",
+  "homepage": "https://github.com/ones-is-lord/neaux",
+  "licenseSpdx": "Apache-2.0",
+  "minNeauxVersion": "0.1.0",
+  "permissions": ["screen", "device"],
+  "triggers": ["android", "ui", "tap", "screen", "debug"],
+  "riskNotes": "Reads the screen and suggests taps; it does not send, post, buy or delete."
+}

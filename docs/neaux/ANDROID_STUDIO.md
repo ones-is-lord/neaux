@@ -1,25 +1,44 @@
-# Android Studio / Build Notes
+# Android Studio and Build Notes
 
-## Open in Android Studio
-1. `File > Open` and select `/sdcard/mr. Anderson/neaux` (or cloned repo path).
+## Open the project
+
+1. `File > Open` and select the repository root (the folder containing `settings.gradle.kts`).
 2. Use **JDK 17**.
-3. Install Android SDK Platform 36 and required build tools.
-4. Let Gradle sync; if AGP/plugin updates are needed, update carefully and test.
+3. Install Android SDK Platform 36 and build-tools matching `app/build.gradle.kts`.
+4. Let Gradle sync. The root project is `neaux`; the only module is `:app`.
 
-## Commands
+## Gradle commands
+
 ```bash
-./gradlew :app:assembleDebug
+./gradlew :app:assembleGithubDebug
+./gradlew :app:assembleGithubRelease
 ./gradlew :app:lint
 ./gradlew test
 ```
 
-## Neaux-specific checks after rebrand
-- package name/applicationId/namespace consistency
-- manifest service/activity names
-- resource names and icons
-- Buddy attribution preserved
-- DGAF warning flow cannot be bypassed
-- no secrets/logging leaks
+The `github` flavor is the self-updating build. The `fdroid` flavor omits the self-updater and is intended for
+F-Droid. Release signing reads `NEAUX_KEYSTORE`, `NEAUX_KEYSTORE_PASSWORD`, `NEAUX_KEY_ALIAS` and
+`NEAUX_KEY_PASSWORD`; the older `BUDDY_*` names remain as fallbacks.
 
-## Current environment note
-This scaffold was created in a Linux shell; full Gradle build may require Android SDK dependencies not present here. Record build output in `STATUS.md`.
+## Verified desktop build
+
+This workspace has no Android Studio and no `/dev/kvm`, so the verified path is the direct SDK toolchain:
+
+```sh
+./tools/build-desktop.sh github
+```
+
+It runs `aapt2`, `javac`, `d8`, `apksigner` and `zipalign` directly and writes `build/neaux-debug.apk`
+(package `app.neaux.assistant`, version `0.1.0`, versionCode `1`). The debug APK is signed with the local debug key
+(`CN=Neaux`).
+
+Record new build and test results in `STATUS.md`.
+
+## Checks after a rebrand
+
+- `applicationId`, `namespace` and package declarations agree.
+- Manifest activity, service and provider names resolve.
+- Resource names and launcher icons resolve.
+- `LICENSE`, `NOTICE` and upstream attribution are preserved.
+- DGAF warnings cannot be bypassed from the UI.
+- No secrets or tokens are written to logs, prompts or exports.

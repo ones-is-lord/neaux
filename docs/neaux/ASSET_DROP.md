@@ -1,16 +1,18 @@
 # Asset Drop Checklist
 
-When you have PNGs ready, put them in `assets/brand/inbox/` with these names (preferred):
+The launcher icon and wordmark are wired. To replace them, drop source art in `assets/brand/` with these names:
 
-- `icon-foreground.svg` or `icon-foreground.png` (1080x1080 or 1024x1024, transparent)
-- `icon-background.svg` or `icon-background.png` (1080x1080)
-- `icon-monochrome.svg` or `icon-monochrome.png` (1080x1080, single color)
-- `logo-wordmark.png` (transparent bg)
-- `logo-stacked.png`
-- `feature-graphic.png` (1024x500)
-- `play-icon.png` (512x512)
-- `wallpaper-default.png` (1080x2400)
+- `neaux-icon-master.svg` — 108x108 adaptive-icon canvas
+- `neaux-wordmark.svg` — transparent wordmark
+- `neaux-icon-512.png` — store icon
 
-If you only have PNGs, that's fine - I can place raster assets where needed and use them for store/docs/wallpapers. For launcher icon precision, SVG is best; PNGs may need manual vector tracing or Android Studio Image Asset import.
+Wiring targets:
 
-> **Gemini handoff note (2026-11-28):** Asset/icon drop is still pending user-provided icons. Do not invent final branding assets; wire placeholders only where clearly marked.
+| Asset | Target |
+|---|---|
+| Adaptive icon | `app/src/main/res/mipmap-anydpi/ic_launcher.xml` |
+| Foreground | `app/src/main/res/drawable-nodpi/ic_launcher_foreground.png` |
+| Monochrome | `app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png` |
+| Background | `app/src/main/res/drawable/ic_launcher_background.xml` |
+
+Keep important content inside the adaptive-icon safe zone. Fine Matrix-rain detail disappears at small sizes.

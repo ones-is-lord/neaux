@@ -1,0 +1,10 @@
+Neaux
+Copyright 2026 Neaux contributors
+
+This product is based on Buddy Android (https://github.com/ghorbelhamdi/buddy-android),
+Copyright Buddy contributors, licensed under the Apache License, Version 2.0.
+
+Neaux includes modifications and new features developed for the Neaux project.
+See ATTRIBUTION.md and docs/neaux/ATTRIBUTION.md for details.
+
+Third-party components retain their original licenses. See LICENSE and third_party/README.md.

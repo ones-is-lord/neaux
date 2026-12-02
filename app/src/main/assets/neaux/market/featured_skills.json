@@ -1,0 +1,26 @@
+[
+  {
+    "id": "android-ui-debug",
+    "name": "Android UI debug",
+    "version": "1.0.0",
+    "description": "Read the screen hierarchy before tapping and verify the result after each action.",
+    "source": "bundled catalog",
+    "trustTier": "verified",
+    "license": "Apache-2.0",
+    "homepage": "https://github.com/ones-is-lord/neaux",
+    "permissions": "screen, device",
+    "riskNotes": "Reads the screen and suggests taps; it does not send, post, buy or delete."
+  },
+  {
+    "id": "prompt-stack-audit",
+    "name": "Prompt stack audit",
+    "version": "0.1.0",
+    "description": "Check a prompt stack for conflicts, missing layers and unsafe instructions.",
+    "source": "reference",
+    "trustTier": "reference",
+    "license": "Apache-2.0",
+    "homepage": "https://agentskills.io",
+    "permissions": "",
+    "riskNotes": "Reference only: no files are installed from this entry."
+  }
+]

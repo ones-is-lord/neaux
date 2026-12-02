@@ -924,6 +924,11 @@ final class Prefs {
         sp(c).edit().putBoolean("browser", on).apply();
     }
 
+    /** True once the user (or the automatic gateway) has made a choice; a later "off" is not overridden. */
+    static boolean browserChosen(Context c) {
+        return sp(c).contains("browser");
+    }
+
     /** sms_list shows codes (one-time codes, PINs) in messages instead of hiding them (issue #39). */
     static boolean smsCodes(Context c) {
         return sp(c).getBoolean("sms_codes", false);

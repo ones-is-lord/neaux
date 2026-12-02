@@ -16,8 +16,10 @@ public final class NeauxFrameDrawable extends Drawable {
     private final Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hazard = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scan = new Paint();
-    private final Path outer = new Path(), innerPath = new Path(), tab = new Path();
-    private final int cut, inset, tabSize, scanStep, tickLen, hazardW, hazardH;
+    private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint highlight = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path outer = new Path(), innerPath = new Path(), tab = new Path(), shadowPath = new Path();
+    private final int cut, inset, tabSize, scanStep, tickLen, hazardW, hazardH, shadowDy, microTick;
     private final boolean scanlines;
 
     public NeauxFrameDrawable(Context c, int fillColor, int lineColor, boolean glow) {
@@ -32,6 +34,8 @@ public final class NeauxFrameDrawable extends Drawable {
         tickLen = NeauxTheme.dp(c, 34);
         hazardW = NeauxTheme.dp(c, 64);
         hazardH = NeauxTheme.dp(c, 10);
+        shadowDy = NeauxTheme.dp(c, 3);
+        microTick = NeauxTheme.dp(c, 5);
         this.scanlines = scanlines;
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(fillColor);
@@ -44,6 +48,11 @@ public final class NeauxFrameDrawable extends Drawable {
         hazard.setColor(NeauxTheme.alpha(lineColor, glow ? 220 : 150));
         scan.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 12));
         scan.setStrokeWidth(1f);
+        shadow.setStyle(Paint.Style.FILL);
+        shadow.setColor(0x66000000);
+        highlight.setStyle(Paint.Style.STROKE);
+        highlight.setStrokeWidth(1f);
+        highlight.setColor(0x18FFFFFF);
     }
 
     @Override
@@ -52,10 +61,19 @@ public final class NeauxFrameDrawable extends Drawable {
         int w = b.width(), h = b.height();
         if (w <= 0 || h <= 0) return;
         build(outer, b.left, b.top, b.right, b.bottom, cut);
+        // A hand-drawn soft edge rather than setShadowLayer: panels stay hardware accelerated.
+        int dy = shadowDy;
+        build(shadowPath, b.left + 2, b.top + dy, b.right + 2, b.bottom + dy, cut);
+        canvas.drawPath(shadowPath, shadow);
+        shadow.setAlpha(70);
+        build(shadowPath, b.left, b.top + Math.max(1, dy / 2), b.right, b.bottom + Math.max(1, dy / 2), cut);
+        canvas.drawPath(shadowPath, shadow);
+        shadow.setAlpha(255);
         canvas.drawPath(outer, fill);
         canvas.drawPath(outer, stroke);
         build(innerPath, b.left + inset, b.top + inset, b.right - inset, b.bottom - inset, Math.max(4, cut - inset));
         canvas.drawPath(innerPath, inner);
+        canvas.drawLine(b.left + cut + 8, b.top + inset + 2, b.right - cut - 8, b.top + inset + 2, highlight);
 
         if (scanlines) {
             for (int y = b.top + inset + 3; y < b.bottom - inset; y += scanStep) {
@@ -67,6 +85,9 @@ public final class NeauxFrameDrawable extends Drawable {
         int len = Math.min(w / 5, tickLen);
         canvas.drawLine(b.left + cut, b.top + 2, b.left + cut + len, b.top + 2, stroke);
         canvas.drawLine(b.right - cut - len, b.bottom - 2, b.right - cut, b.bottom - 2, stroke);
+        int tick = microTick;
+        canvas.drawLine(b.left + 2, b.top + cut, b.left + 2, b.top + cut + tick, stroke);
+        canvas.drawLine(b.right - 2, b.bottom - cut, b.right - 2, b.bottom - cut - tick, stroke);
 
         // hazard tabs: top-right and bottom-left, like the reference panels
         int tw = Math.min(w / 4, hazardW);
@@ -114,6 +135,8 @@ public final class NeauxFrameDrawable extends Drawable {
         inner.setAlpha(alpha);
         hazard.setAlpha(alpha);
         scan.setAlpha(alpha);
+        shadow.setAlpha(alpha);
+        highlight.setAlpha(alpha);
     }
 
     @Override
@@ -123,6 +146,8 @@ public final class NeauxFrameDrawable extends Drawable {
         inner.setColorFilter(cf);
         hazard.setColorFilter(cf);
         scan.setColorFilter(cf);
+        shadow.setColorFilter(cf);
+        highlight.setColorFilter(cf);
     }
 
     @Override

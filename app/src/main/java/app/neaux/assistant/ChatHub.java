@@ -2123,6 +2123,10 @@ final class ChatHub {
             case "browser_screenshot": return NeauxApp.str(R.string.hub_tool_browser_screenshot);
             case "browser_back": return NeauxApp.str(R.string.hub_tool_browser_back);
             case "browser_tabs": return NeauxApp.str(R.string.hub_tool_browser_tabs);
+            case "memory_save": return "Saving memory";
+            case "memory_search": return "Searching memory";
+            case "memory_list": return "Listing memory";
+            case "memory_delete": return "Deleting memory";
             case "clipboard_read": return NeauxApp.str(R.string.hub_tool_clipboard_read);
             case "clipboard_write": return NeauxApp.str(R.string.hub_tool_clipboard_write);
             case "set_alarm": return NeauxApp.str(R.string.hub_tool_set_alarm, in.optString("time"));

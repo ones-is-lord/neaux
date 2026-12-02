@@ -3,6 +3,8 @@ package app.neaux.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.View;
 
@@ -42,6 +44,8 @@ public final class NeauxHeroView extends View {
     private final Paint dim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scan = new Paint();
+    private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public NeauxHeroView(Context c) {
         super(c);
@@ -56,6 +60,7 @@ public final class NeauxHeroView extends View {
         line.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 0.8f)));
         scan.setColor(NeauxTheme.alpha(NeauxTheme.BG, 90));
         scan.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 0.7f)));
+        shadow.setColor(0x99000000);
     }
 
     @Override
@@ -72,6 +77,11 @@ public final class NeauxHeroView extends View {
         if (w <= 0 || h <= 0) return;
         canvas.drawColor(NeauxTheme.BG);
         float pad = NeauxTheme.dp(getContext(), 8);
+        halo.setShader(new RadialGradient(w * 0.56f, h * 0.28f, Math.max(w, h) * 0.72f,
+                new int[]{NeauxTheme.alpha(NeauxTheme.PRIMARY, 20), 0x00000000}, null, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, halo);
+        canvas.drawRect(pad + NeauxTheme.dp(getContext(), 2), pad + NeauxTheme.dp(getContext(), 4),
+                w - pad + NeauxTheme.dp(getContext(), 2), h - pad + NeauxTheme.dp(getContext(), 4), shadow);
         drawFrame(canvas, pad, pad, w - pad, h - pad);
 
         float small = Math.max(NeauxTheme.dp(getContext(), 6.5f), Math.min(NeauxTheme.dp(getContext(), 9),
@@ -84,6 +94,9 @@ public final class NeauxHeroView extends View {
 
         canvas.drawText("+--[ NEAUX // ASCII CORE ]", left, top, text);
         canvas.drawText("--[ 0x4E454155 ]--", w - pad - NeauxTheme.dp(getContext(), 78), top, dim);
+        if (w > NeauxTheme.dp(getContext(), 300)) {
+            canvas.drawText("[ CORE OK ] [ MCP 04 ] [ MEM 0x1F ]", left, h - pad - NeauxTheme.dp(getContext(), 3), dim);
+        }
 
         // Block-letter NEAUX along the bottom; the log and telemetry share the space above it.
         float artSize = Math.min(h * 0.11f, w / 14.5f);

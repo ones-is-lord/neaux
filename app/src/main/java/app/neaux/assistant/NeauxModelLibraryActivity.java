@@ -90,6 +90,7 @@ public class NeauxModelLibraryActivity extends Screen {
         HuggingFaceCatalog.setToken(Secrets.get(this, "hf_token"));
         if (GitHub.login == null && Linux.installed(this)) GitHub.refresh(this);
         OnPhone.sync(this);
+        Dependencies.ensureEngine(this);
         render();
         if (first) {
             first = false;
@@ -264,9 +265,11 @@ public class NeauxModelLibraryActivity extends Screen {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 12), dp(this, 9), dp(this, 12), dp(this, 12));
         c.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false));
+        elevate(c, 2);
         LinearLayout bar = row(this);
         bar.addView(NeauxTheme.label(this, "▚ " + title, 11, NeauxTheme.PRIMARY), weight1());
-        bar.addView(NeauxTheme.mono(this, "□ ×", 9, NeauxTheme.MUTED));
+        bar.addView(NeauxTheme.mono(this, "LIVE", 8, NeauxTheme.SECONDARY));
+        bar.addView(NeauxTheme.mono(this, "  □ ×", 9, NeauxTheme.MUTED));
         c.addView(bar);
         View line = new View(this);
         line.setBackgroundColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 60));
@@ -330,6 +333,7 @@ public class NeauxModelLibraryActivity extends Screen {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 10), dp(this, 8), dp(this, 10), dp(this, 9));
         c.setBackground(NeauxTheme.frame(this, NeauxTheme.BG, NeauxTheme.LINE, false, false));
+        elevate(c, 1);
         LinearLayout top = row(this);
         top.addView(NeauxTheme.label(this, card.shortName(), 12, NeauxTheme.TEXT), weight1());
         top.addView(NeauxTheme.mono(this, "↓" + HuggingFaceCatalog.downloads(card.downloads) + "  ♥" + card.likes,
@@ -389,6 +393,7 @@ public class NeauxModelLibraryActivity extends Screen {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 12), dp(this, 12), dp(this, 12), dp(this, 12));
         c.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true));
+        elevate(c, 4);
         c.addView(NeauxTheme.label(this, card.shortName().toUpperCase(Locale.ROOT), 15, NeauxTheme.PRIMARY));
         c.addView(NeauxTheme.mono(this, card.id + "\n" + device.line() + "\nRECOMMENDED " + device.recommendation(),
                 10, NeauxTheme.TEXT2), gap(5));
@@ -431,9 +436,10 @@ public class NeauxModelLibraryActivity extends Screen {
             Toast.makeText(this, "This file is larger than the device budget.", Toast.LENGTH_LONG).show();
             return;
         }
-        long free = Storage.freeBytes(this);
-        if (free > 0 && free < file.size + (256L << 20)) {
-            Toast.makeText(this, "Not enough free storage: " + DeviceProfile.bytes(file.size)
+        long free = Storage.freeBytesForModels(this);
+        long need = file.size + (OnPhone.engineReady(this) ? 0 : OnPhone.engineSize() * 2);
+        if (free > 0 && free < need + (128L << 20)) {
+            Toast.makeText(this, "Not enough free storage: " + DeviceProfile.bytes(need)
                     + " needed, " + DeviceProfile.bytes(free) + " free.", Toast.LENGTH_LONG).show();
             return;
         }

@@ -107,8 +107,10 @@ public class NeauxService extends AccessibilityService implements McpServer.Hand
             Providers.migrate(this);
             Providers.rewrite(this); // fields added by this build, before any run reads them
             OnPhone.sync(this); // models on this phone as this build lists them (a context size changed)
+            Storage.modelsDir(this); // create the model folder early, on shared or external storage
             OnPhone.killOrphans(); // an engine left by Buddy's earlier process holds GBs
             McpServers.rewrite(this);
+            Dependencies.ensureAll(this);
             Providers.refresh(this);
         }, "providers").start();
         tools = new Tools(this);

@@ -432,6 +432,20 @@ final class Tools {
                         .put("min_version_code", intProp("Wait for at least this versionCode (for updates)"))
                         .put("timeout_s", intProp("Default 120, max 300")),
                 "package"));
+        t.put(tool("memory_save",
+                "Save a durable fact the user would expect you to remember in later chats: their name, preferences, "
+                        + "recurring people, projects, devices, or how they like a task done. Keep it short and concrete; "
+                        + "never save passwords, one-time codes, payment details or private keys.",
+                props().put("text", strProp("The fact to remember, one or two sentences"))
+                        .put("tags", strProp("Optional comma-separated tags, e.g. \"preferences,phone\"")),
+                "text"));
+        t.put(tool("memory_search",
+                "Search your saved memories before asking the user something they may already have told you.",
+                props().put("query", strProp("Words to look for (empty lists the newest)"))
+                        .put("limit", intProp("Default 10, max 30"))));
+        t.put(tool("memory_list", "List the newest saved memories.", props().put("limit", intProp("Default 20, max 50"))));
+        t.put(tool("memory_delete", "Delete one saved memory by its id from memory_list.",
+                props().put("id", strProp("The memory id, e.g. m176...")), "id"));
         PhoneTools.list(t); // the clipboard, alarms, sharing, Downloads, status, camera, location
         if (Browser.available(svc)) BrowserTools.list(t); // the background browser (Settings)
         return t;
@@ -617,6 +631,7 @@ final class Tools {
             if (SCREEN.contains(name) && !Background.on(svc, McpServer.CALLER_CHAT.get()))
                 return text(Helpers.refuse("you have no phone screen, only the browser_* tools"));
         }
+        if (name.startsWith("memory_")) return text(Memory.call(svc, name, a));
         if (Lite.MORE.equals(name)) return text(Lite.more(svc, a)); // lite mode loads a group of tools
         // starting helpers or waiting for them isn't using the phone: no "Using your phone", no wait for a pause to end
         if ("team".equals(name)) return text(Team.tool(svc, McpServer.CALLER_CHAT.get(), a));

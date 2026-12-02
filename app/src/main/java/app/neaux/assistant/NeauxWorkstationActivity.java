@@ -195,6 +195,7 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true));
         h.setPaddingRelative(dp(this, 7), dp(this, 4), dp(this, 7), dp(this, 4));
+        elevate(h, 3);
 
         LinearLayout brand = column(this);
         brand.setGravity(Gravity.TOP);
@@ -253,6 +254,7 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true, false));
         bar.setPaddingRelative(dp(this, 3), dp(this, 3), dp(this, 3), dp(this, 3));
+        elevate(bar, 2);
 
         ImageView home = icon(this, R.drawable.neaux_ic_home, NeauxTheme.PRIMARY, 21);
         home.setPadding(dp(this, 9), dp(this, 9), dp(this, 9), dp(this, 9));
@@ -292,6 +294,7 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         rail.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         rail.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false, false));
         rail.setPaddingRelative(dp(this, 3), dp(this, 6), dp(this, 3), dp(this, 4));
+        elevate(rail, 1);
         railItems.clear();
         int[] icons = {R.drawable.neaux_ic_home, R.drawable.ms_chat_bubble, R.drawable.ms_terminal,
                 R.drawable.ms_build_circle, R.drawable.ms_share, R.drawable.ms_smartphone, R.drawable.ms_tune};
@@ -443,17 +446,23 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         LinearLayout c = column(this);
         c.setMinimumHeight(dp(this, height));
         c.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false));
+        elevate(c, 2);
         LinearLayout bar = row(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPaddingRelative(dp(this, 8), dp(this, 4), dp(this, 6), dp(this, 4));
         bar.setBackgroundColor(NeauxTheme.SURFACE2);
         bar.addView(NeauxTheme.label(this, "> " + title, 9, NeauxTheme.PRIMARY), weight1());
-        bar.addView(NeauxTheme.mono(this, "////", 7, NeauxTheme.PRIMARY_DIM));
+        bar.addView(NeauxTheme.mono(this, "LIVE", 7, NeauxTheme.SECONDARY));
+        bar.addView(NeauxTheme.mono(this, "  ////", 7, NeauxTheme.PRIMARY_DIM));
         c.addView(bar);
         TextView dump = NeauxTheme.mono(this, asciiDump(title), 8, NeauxTheme.TEXT2);
         dump.setLineSpacing(0, 1.05f);
         dump.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 8), dp(this, 6));
         c.addView(dump);
+        TextView foot = NeauxTheme.mono(this, "0x" + Integer.toHexString(title.hashCode()).toUpperCase(Locale.ROOT)
+                + " // AUTO // LIVE", 7, NeauxTheme.alpha(NeauxTheme.MUTED, 190));
+        foot.setPaddingRelative(dp(this, 8), 0, dp(this, 8), dp(this, 4));
+        c.addView(foot);
         return c;
     }
 
@@ -484,12 +493,18 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         LinearLayout c = column(this);
         c.setMinimumHeight(dp(this, minHeight));
         c.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false));
+        elevate(c, 2);
         LinearLayout bar = row(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 5), dp(this, 4));
         bar.setBackgroundColor(NeauxTheme.SURFACE2);
         TextView t = NeauxTheme.label(this, "> " + title, 10, NeauxTheme.PRIMARY);
         bar.addView(t, weight1());
+        String serial = Integer.toHexString((title + id).hashCode()).toUpperCase(Locale.ROOT);
+        TextView code = NeauxTheme.mono(this, "0x" + serial.substring(0, Math.min(4, serial.length())), 7,
+                NeauxTheme.MUTED);
+        code.setPaddingRelative(0, 0, dp(this, 6), 0);
+        bar.addView(code);
         TextView hazard = NeauxTheme.mono(this, "////", 8, NeauxTheme.PRIMARY_DIM);
         hazard.setLetterSpacing(0.18f);
         hazard.setPaddingRelative(0, 0, dp(this, 6), 0);
@@ -518,6 +533,10 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         c.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 1)));
         c.addView(body, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView foot = NeauxTheme.mono(this, "AUTO // " + id + " // 0x" + serial.substring(0,
+                Math.min(4, serial.length())) + " // LIVE", 7, NeauxTheme.alpha(NeauxTheme.MUTED, 210));
+        foot.setPaddingRelative(dp(this, 8), dp(this, 3), dp(this, 8), dp(this, 4));
+        c.addView(foot);
         panelViews.put(id, c);
         return c;
     }

@@ -13,7 +13,20 @@ Verified path in this workspace:
 ./tools/build-desktop.sh github
 ```
 
-Output: `build/neaux-debug.apk` (package `app.neaux.assistant`, version `0.2.0`).
+Output: `build/neaux-debug.apk` (package `app.neaux.assistant`, version `0.3.0`).
+
+Signed release:
+
+```sh
+NEAUX_KEYSTORE=/path/to/apps.jks \
+NEAUX_KEYSTORE_PASSWORD=... \
+NEAUX_KEY_ALIAS=neaux \
+NEAUX_KEY_PASSWORD=... \
+./gradlew :app:assembleGithubRelease
+```
+
+Output: `app/build/outputs/apk/github/release/app-github-release.apk`. The tested copy is
+`build/neaux-0.3.0-release.apk`.
 
 Android Studio: JDK 17, Android SDK 36, then `./gradlew :app:assembleDebug`. See `docs/neaux/ANDROID_STUDIO.md`.
 
@@ -22,7 +35,8 @@ Android Studio: JDK 17, Android SDK 36, then `./gradlew :app:assembleDebug`. See
 - Workstation: Matrix grid, ASCII wordmark, module cards, status strip, DGAF banner, SYS / TOOLS / MCP / VIEW / HELP menus and bottom navigation.
 - Chat: chats, sessions and the agent runtime.
 - Console: shared event log.
-- Models: GGUF import, metadata, SHA-256 and a RAM/storage runability estimate.
+- Models: GGUF import, metadata, SHA-256 and a RAM/storage runability estimate; on-device llama.cpp engine plus a one-tap Qwen2.5 0.5B fast track, with shared or removable storage.
+- Memory: durable `memory_save` / `memory_search` tools for agents, stored in the app and included in the next run's prompt.
 - Prompts: Global / System / Agent / DGAF / Project / Skills / User layers, specialist profiles, composition preview and guidance.
 - Skills: bundled, featured and imported skills with validation and trust labels.
 - MCP: configured servers, featured remote endpoints and discovery sources.
@@ -37,6 +51,7 @@ secrets or tokens in prompts, logs or exports.
 ## Docs
 
 - `STATUS.md` — verified build/test results.
+- `docs/neaux/RELEASE-0.3.0.md` — plain-language release notes and tester checklist.
 - `TODO.md` — remaining work.
 - `PROJECT_OUTLINE.md` — screens, packages and storage.
 - `docs/neaux/` — architecture, DGAF, prompt stack, skills, model library and market notes.

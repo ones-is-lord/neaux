@@ -7,15 +7,19 @@ Updated: 2026-12-02
 | Item | Value |
 |---|---|
 | Package | `app.neaux.assistant` |
-| Version | `0.2.0` (`versionCode 3`) |
+| Version | `0.3.0` (`versionCode 4`) |
 | Launcher | `NeauxWorkstationActivity` |
-| APK | `build/neaux-debug.apk` (about 5.3 MB) |
-| Build command | `./tools/build-desktop.sh github` |
+| Debug APK | `build/neaux-debug.apk` (about 5.3 MB) |
+| Release APK | `build/neaux-0.3.0-release.apk` (6.7 MB) |
+| Release SHA-256 | `2b22a9687bf435a21483d071be005a5b875899cd063f525d2f9977aa092be24a` |
+| Release signing | local `CN=Neaux` key, APK Signature Scheme v2, zipaligned |
+| Build commands | `./tools/build-desktop.sh github` and `./gradlew :app:assembleGithubRelease` |
 | Toolchain | OpenJDK 21, Android build-tools 16, platform android-36 |
 | Result | Resources, link, javac, d8, package and sign all pass |
 
-The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Scheme v3 and is zipaligned.
-`aapt2 dump badging` reports the expected package, version, permissions and launcher activity.
+The debug APK is signed with the local key (`CN=Neaux`) using APK Signature Scheme v3 and is zipaligned. The release
+APK is signed with the same local key using APK Signature Scheme v2 and is zipaligned. `aapt2 dump badging` reports the
+expected package, version, permissions and launcher activity for both.
 
 ## Verified without a device
 
@@ -23,7 +27,7 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - `SkillManifest` / `SkillValidator` accept a valid skill and reject a bad version, path traversal and disallowed file type; dangerous command patterns raise warnings.
 - `PromptRecord` / `PromptProfile` JSON round-trip preserves ids, layers, text, triggers, skills, parent and builtin state.
 - APK signature verification and `zipalign -c 4` pass.
-- `./gradlew :app:lintGithubDebug` passes with 0 errors (404 warnings, mostly hard-coded strings and unused upstream resources).
+- `./gradlew :app:lintGithubDebug` passes with 0 errors (409 findings: 100 warnings and 309 notes, mostly hard-coded strings and unused upstream resources).
 - `javac --release 8 -Xlint:all` reports 0 errors and no non-deprecation warnings; the remaining 54 warnings are
   deprecated Android APIs used by the upstream Buddy code.
 
@@ -56,14 +60,18 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - Branding: launcher icon generated from `ui-references/reference-3-*.jpg`, 512 px asset at `assets/brand/neaux-icon-512.png`.
 - Permissions for DGAF readiness: camera, contacts, SMS, all-files access and overlay.
 
-## 0.2.0 fixes
+## 0.3.0 fixes
 
 - False "no available storage" fixed: free-space checks now use the app's existing files directory instead of a not-yet-created Linux root.
 - Model downloads now run directly in Android with Range resume, Hugging Face bearer-token support and SHA-256 verification; they no longer depend on `onphone-get` inside Alpine.
+- The llama.cpp engine now downloads and unpacks in Android too, in parallel with the model. The default fast track is Qwen2.5 0.5B (491 MB) plus the 68 MB engine, both verified against their published SHA-256.
+- Storage is a shared `Neaux/models` folder when all-files access is granted, otherwise the app's external files folder. `Storage` also finds app-specific external volumes and raw removable/SD volumes; the model library shows the active volume, free space and a **SWITCH VOLUME** action.
 - First-run permissions are requested before any download, and the wizard requires accessibility, overlay, notifications and unrestricted battery before continuing.
-- The backend download is a visible wizard step with storage preflight, progress and retry.
+- The backend download is a visible wizard step with storage preflight, progress and retry. A background dependency gateway retries the engine and Alpine on an unmetered network after onboarding.
 - GitHub, Hugging Face, OpenHands, OpenCode and Antigravity can all be linked from the wizard; Hugging Face and OpenHands tokens are stored in Android Keystore-backed `Secrets`.
 - Workstation character art removed; ASCII core/register/packet/thread panels fill the space. NEAUX header is larger and heavier.
+- UI V2 detail pass: chamfered frames now carry a two-layer soft shadow, top inner highlight, micro corner ticks and serial/status footers; cards use Android elevation for subtle depth.
+- Built-in MCP gateway: accessibility device control, Chromium browser automation (Playwright-style tools) and durable `memory_save` / `memory_search` are exposed to every agent automatically, without a token or extra server.
 
 ## Not verified
 

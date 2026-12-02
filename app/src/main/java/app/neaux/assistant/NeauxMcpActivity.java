@@ -59,6 +59,7 @@ public class NeauxMcpActivity extends Screen {
     @Override
     protected void onResume() {
         super.onResume();
+        Dependencies.ensureMcp(this);
         render();
     }
 
@@ -76,6 +77,16 @@ public class NeauxMcpActivity extends Screen {
             }
         });
         body.addView(manage, gap(10));
+
+        body.addView(section("BUILT-IN · AUTOMATIC"), gap(18));
+        LinearLayout builtin = column(this);
+        builtin.setPaddingRelative(dp(this, 12), dp(this, 10), dp(this, 12), dp(this, 10));
+        builtin.setBackground(NeauxTheme.panel(this, NeauxTheme.SURFACE, true));
+        builtin.addView(NeauxTheme.mono(this, "phone · on · device + browser + memory", 12, NeauxTheme.PRIMARY));
+        builtin.addView(NeauxTheme.mono(this, "Accessibility device control, Chromium browser automation and durable "
+                + "memory are exposed to every agent as built-in MCP tools. No setup and no extra token.", 10,
+                NeauxTheme.MUTED));
+        body.addView(builtin, gap(6));
 
         List<McpServers.S> configured = McpServers.all();
         body.addView(section("CONFIGURED · " + configured.size()), gap(18));

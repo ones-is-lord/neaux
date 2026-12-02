@@ -152,6 +152,10 @@ final class Helper {
                     + "When the user asks for something there, say it's theirs to do; that isn't them asking you to "
                     + "break a rule.\n";
         }
+        String remembered = Memory.brief(c);
+        if (!remembered.isEmpty()) {
+            text += (text.isEmpty() ? "" : "\n") + "## MEMORY\nFacts the user asked you to remember:\n" + remembered + "\n";
+        }
         File f = new File(Linux.root(c), "root/.buddy/permissions.md");
         try {
             if (text.isEmpty()) {

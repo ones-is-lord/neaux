@@ -14,6 +14,9 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import app.neaux.models.DeviceProfile;
+import app.neaux.ui.NeauxTheme;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -61,6 +64,8 @@ final class OnPhonePanel {
     void build() {
         body.removeAllViews();
         if (intro) body.addView(text(a, a.getString(R.string.onphone_intro), 13, MUTED), full());
+        body.addView(storageCard(), gap(8));
+        body.addView(fastTrackCard(), gap(8));
 
         TextView runs = sectionLabel(a, a.getString(R.string.onphone_runs_on));
         runs.setPaddingRelative(0, dp(a, 20), 0, dp(a, 8));
@@ -100,6 +105,68 @@ final class OnPhonePanel {
         body.addView(src, full());
     }
 
+    private View storageCard() {
+        java.io.File dir = Storage.modelsDir(a);
+        long free = Storage.freeBytesForModels(a), total = Storage.totalBytes(dir);
+        LinearLayout c = column(a);
+        c.setPaddingRelative(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12));
+        c.setBackground(outlined(a, CARD, 12, OUTLINE, 1));
+        c.setElevation(dp(a, 2));
+        LinearLayout head = row(a);
+        head.addView(title(a, "MODEL STORAGE", 13), weight1());
+        head.addView(monoText(a, Storage.label(dir), 9, ACCENT_TEXT));
+        c.addView(head, full());
+        TextView path = monoText(a, dir.getAbsolutePath(), 9, MUTED);
+        path.setTextIsSelectable(true);
+        path.setPaddingRelative(0, dp(a, 4), 0, dp(a, 4));
+        c.addView(path, full());
+        c.addView(monoText(a, DeviceProfile.bytes(free) + " FREE  //  " + DeviceProfile.bytes(total) + " TOTAL",
+                10, free < 300L << 20 ? NeauxTheme.WARN : OK), full());
+        Button change = outlinedButton(a, "SWITCH VOLUME", ACCENT_TEXT);
+        change.setOnClickListener(v -> {
+            java.io.File next = Storage.cycleModelsDir(a);
+            android.widget.Toast.makeText(a, "New downloads go to " + next.getAbsolutePath(),
+                    android.widget.Toast.LENGTH_LONG).show();
+            build();
+        });
+        LinearLayout.LayoutParams bp = full();
+        bp.topMargin = dp(a, 8);
+        c.addView(change, bp);
+        return c;
+    }
+
+    private View fastTrackCard() {
+        OnPhone.Model m = OnPhone.defaultModel(a);
+        boolean have = OnPhone.downloaded(a, m);
+        LinearLayout c = column(a);
+        c.setPaddingRelative(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12));
+        c.setBackground(outlined(a, CARD, 12, ACCENT, 1));
+        c.setElevation(dp(a, 3));
+        LinearLayout head = row(a);
+        head.addView(title(a, "FAST TRACK", 13), weight1());
+        head.addView(monoText(a, have && OnPhone.engineReady(a) ? "READY" : "ONE TAP", 9,
+                have && OnPhone.engineReady(a) ? OK : ACCENT_TEXT));
+        c.addView(head, full());
+        c.addView(single(monoText(a, m.name + " + LLAMA.CPP", 14, TEXT)));
+        c.addView(single(monoText(a, DeviceProfile.bytes(m.size) + " model  ·  "
+                + DeviceProfile.bytes(OnPhone.engineSize()) + " engine  ·  downloads in parallel", 10, MUTED)));
+        Button b = button(a, have && OnPhone.engineReady(a) ? "DEFAULT IS READY" : "DOWNLOAD BOTH NOW",
+                busy == null && !(have && OnPhone.engineReady(a)));
+        b.setOnClickListener(v -> {
+            if (!(have && OnPhone.engineReady(a))) start(m);
+        });
+        LinearLayout.LayoutParams bp = full();
+        bp.topMargin = dp(a, 8);
+        c.addView(b, bp);
+        return c;
+    }
+
+    private LinearLayout.LayoutParams gap(int dp) {
+        LinearLayout.LayoutParams p = full();
+        p.topMargin = dp(a, dp);
+        return p;
+    }
+
     private String label(String dev) {
         switch (dev) {
             case "npu": return a.getString(R.string.onphone_dev_npu);
@@ -114,7 +181,17 @@ final class OnPhonePanel {
         LinearLayout head = row(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout names = column(a);
-        names.addView(text(a, m.name, 16, TEXT));
+        LinearLayout nm = row(a);
+        nm.addView(text(a, m.name, 16, TEXT));
+        if (m.id.equals(OnPhone.DEFAULT_ID)) {
+            TextView tag = monoText(a, "DEFAULT", 8, ACCENT_TEXT);
+            tag.setPaddingRelative(dp(a, 6), dp(a, 1), dp(a, 6), dp(a, 1));
+            tag.setBackground(rounded(a, ACCENT_SOFT, 4));
+            LinearLayout.LayoutParams tp = wrap();
+            tp.setMarginStart(dp(a, 8));
+            nm.addView(tag, tp);
+        }
+        names.addView(nm);
         names.addView(monoText(a, a.getString(R.string.onphone_size_license,
                 Formatter.formatShortFileSize(a, m.size), m.license), 12, MUTED));
         head.addView(names, weight1());
@@ -144,14 +221,16 @@ final class OnPhonePanel {
         String status = null;
         if (going) {
             long eng = OnPhone.engineReady(a) ? 0 : OnPhone.engineProgress(a);
+            int ep = OnPhone.engineReady(a) ? 100 : pct(eng, OnPhone.engineSize());
+            int mp = pct(OnPhone.progress(a, m), m.size);
             if (!OnPhone.engineReady(a)) {
-                status = a.getString(R.string.onphone_engine_downloading, pct(eng, OnPhone.engineSize()));
+                status = "ENGINE " + ep + "%  //  MODEL " + mp + "%  //  parallel";
             } else {
-                status = a.getString(R.string.onphone_downloading, pct(OnPhone.progress(a, m), m.size));
+                status = a.getString(R.string.onphone_downloading, mp);
             }
             ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
-            bar.setProgress(OnPhone.engineReady(a) ? pct(OnPhone.progress(a, m), m.size) : pct(eng, OnPhone.engineSize()));
+            bar.setProgress(OnPhone.engineReady(a) ? mp : (ep + mp) / 2);
             bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(a, 6));
             bp.topMargin = dp(a, 8);
@@ -175,9 +254,10 @@ final class OnPhonePanel {
 
     /** Before a download: enough room, and a word first when it would go over mobile data. */
     private void start(OnPhone.Model m) {
-        long need = m.size + (OnPhone.engineReady(a) ? 0 : 300L * 1024 * 1024);
-        long free = Storage.freeBytes(a);
-        if (free < need + 256L * 1024 * 1024) {
+        long need = (OnPhone.downloaded(a, m) ? 0 : m.size)
+                + (OnPhone.engineReady(a) ? 0 : OnPhone.engineSize() * 2);
+        long free = Storage.freeBytesForModels(a);
+        if (free < need + 128L * 1024 * 1024) {
             android.widget.Toast.makeText(a, a.getString(R.string.onphone_no_space, Formatter.formatShortFileSize(a, need),
                     Formatter.formatShortFileSize(a, free)), android.widget.Toast.LENGTH_LONG).show();
             return;
@@ -192,10 +272,6 @@ final class OnPhonePanel {
     }
 
     private void go(OnPhone.Model m) {
-        if (!Linux.installed(a)) {
-            android.widget.Toast.makeText(a, R.string.helper_linux_missing, android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
         busy = m.id;
         failed.remove(m.id);
         OnPhone.cancelled = false;

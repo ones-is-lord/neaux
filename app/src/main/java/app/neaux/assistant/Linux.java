@@ -238,7 +238,7 @@ final class Linux {
     }
 
     /** Minimal tar reader: files, directories, symlinks, hard links, GNU long names and pax paths. */
-    private static void untar(InputStream in, File dest) throws IOException {
+    static void untar(InputStream in, File dest) throws IOException {
         byte[] h = new byte[512];
         String longName = null, longLink = null;
         while (readFully(in, h)) {

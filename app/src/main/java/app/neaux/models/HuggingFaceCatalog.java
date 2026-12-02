@@ -168,7 +168,7 @@ public final class HuggingFaceCatalog {
             con.setConnectTimeout(15000);
             con.setReadTimeout(25000);
             con.setRequestProperty("Accept", "application/json");
-            con.setRequestProperty("User-Agent", "Neaux/0.1 (Android local model library)");
+            con.setRequestProperty("User-Agent", "Neaux/0.3.0 (Android local model library)");
             if (token != null) con.setRequestProperty("Authorization", "Bearer " + token);
             int code = con.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? con.getInputStream() : con.getErrorStream();

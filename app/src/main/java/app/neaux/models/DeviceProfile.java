@@ -38,10 +38,19 @@ public final class DeviceProfile {
                 || Build.HARDWARE.toLowerCase(Locale.ROOT).startsWith("qcom");
         npuLikely = snapdragon && Build.VERSION.SDK_INT >= 31;
         long free = 0;
-        try {
-            StatFs sf = new StatFs(c.getFilesDir().getAbsolutePath());
-            free = sf.getAvailableBytes();
-        } catch (Exception ignored) {
+        java.io.File[] dirs = c.getExternalFilesDirs("models");
+        for (java.io.File d : dirs == null ? new java.io.File[0] : dirs) {
+            if (d == null) continue;
+            try {
+                free = Math.max(free, new StatFs(d.getAbsolutePath()).getAvailableBytes());
+            } catch (Exception ignored) {
+            }
+        }
+        if (free == 0) {
+            try {
+                free = new StatFs(c.getFilesDir().getAbsolutePath()).getAvailableBytes();
+            } catch (Exception ignored) {
+            }
         }
         freeStorage = free;
         long byRam = total > 0 ? total * 45 / 100 : 0;

@@ -120,6 +120,13 @@ final class Ui {
         return t;
     }
 
+    /** A soft Android elevation for cards and panels; the frame drawables draw their own edge too. */
+    static void elevate(View v, int dp) {
+        v.setElevation(dp(v.getContext(), dp));
+        v.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        v.setClipToOutline(false);
+    }
+
     static GradientDrawable rounded(Context c, int color, int radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);

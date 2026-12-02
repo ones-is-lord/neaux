@@ -10,6 +10,7 @@ import app.neaux.models.DeviceProfile;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -22,6 +23,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Models on this phone (issue #63): Buddy downloads llama.cpp's official Android build and a model, and runs the model
@@ -29,9 +33,9 @@ import java.util.Locale;
  * starts. The models show up as the "On this phone" service (a local one: lite mode is on for its chats), and the
  * relay starts the engine with the model a request asks for, then stops it once nothing used it for a while.
  *
- * The engine is a downloaded program: Android lets an app run one only through the system's own loader (linker64),
- * which Buddy does from its Linux folder, where onphone-get puts it. Nothing is in the APK: F-Droid's build has the
- * same code, and the NPU part needs Qualcomm's SDK to build, which F-Droid doesn't have.
+ * The engine is a downloaded program: Android lets an app run one only through the system's own loader (linker64).
+ * Neaux downloads the official llama.cpp Android archive directly and unpacks it into app storage; nothing is in the
+ * APK. F-Droid's build has the same code, and the NPU part needs Qualcomm's SDK to build, which F-Droid doesn't have.
  */
 final class OnPhone {
     /** The service's id in Providers. */
@@ -97,15 +101,27 @@ final class OnPhone {
         }
     }
 
+    /** The first-run choice: small, quick and under 1.5 GB including the engine. */
+    static final String DEFAULT_ID = "qwen2.5-0.5b";
+    /** Default picks stay under this size so a phone with modest storage can still run a model. */
+    static final long SMALL_LIMIT = 1536L * 1024 * 1024;
+
     static final Model[] MODELS = {
-            new Model("gemma-4-e2b", "Gemma 4 E2B", "google/gemma-4-E2B-it-qat-q4_0-gguf",
-                    "675cff42a74c774d6cb76f76d8eacb49b48c9b93", "gemma-4-E2B_q4_0-it.gguf", 3349516256L,
-                    "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634", "Apache-2.0",
-                    R.string.onphone_note_gemma_e2b, CONTEXT),
-            new Model("gemma-4-e4b", "Gemma 4 E4B", "google/gemma-4-E4B-it-qat-q4_0-gguf",
-                    "4b4a2c1d584be7264f87aac328a1bc739ce81b6c", "gemma-4-E4B_q4_0-it.gguf", 5154941280L,
-                    "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee", "Apache-2.0",
-                    R.string.onphone_note_gemma_e4b, CONTEXT),
+            new Model("qwen2.5-0.5b", "Qwen2.5 0.5B", "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+                    "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+                    "qwen2.5-0.5b-instruct-q4_k_m.gguf", 491400032L,
+                    "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db", "Apache-2.0", 0, 32768,
+                    "Tiny, fast default. Good for chat, summaries and simple phone tasks. Under 500 MB."),
+            new Model("llama-3.2-1b", "Llama 3.2 1B", "unsloth/Llama-3.2-1B-Instruct-GGUF",
+                    "https://huggingface.co/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+                    "Llama-3.2-1B-Instruct-Q4_K_M.gguf", 807694368L,
+                    "3f5a22426976ab26cfe84dba63c1d08391717abb1af893e10f1b2968d862dcc1", "Llama-3.2", 0, 32768,
+                    "A step up in reasoning from the 0.5B, still under 1 GB."),
+            new Model("gemma-3-1b", "Gemma 3 1B", "unsloth/gemma-3-1b-it-GGUF",
+                    "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf",
+                    "gemma-3-1b-it-Q4_K_M.gguf", 806058272L,
+                    "8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd", "Gemma", 0, 32768,
+                    "Small Gemma with good instruction following; under 1 GB."),
             new Model("qwen3.5-2b", "Qwen3.5 2B", "unsloth/Qwen3.5-2B-GGUF",
                     "f6d5376be1edb4d416d56da11e5397a961aca8ae", "Qwen3.5-2B-Q4_0.gguf", 1214873856L,
                     "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1", "Apache-2.0",
@@ -114,6 +130,14 @@ final class OnPhone {
                     "e87f176479d0855a907a41277aca2f8ee7a09523", "Qwen3.5-4B-Q4_0.gguf", 2583221408L,
                     "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb", "Apache-2.0",
                     R.string.onphone_note_qwen_4b, 32768), // at 49152 its cache didn't map for the NPU
+            new Model("gemma-4-e2b", "Gemma 4 E2B", "google/gemma-4-E2B-it-qat-q4_0-gguf",
+                    "675cff42a74c774d6cb76f76d8eacb49b48c9b93", "gemma-4-E2B_q4_0-it.gguf", 3349516256L,
+                    "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634", "Apache-2.0",
+                    R.string.onphone_note_gemma_e2b, CONTEXT),
+            new Model("gemma-4-e4b", "Gemma 4 E4B", "google/gemma-4-E4B-it-qat-q4_0-gguf",
+                    "4b4a2c1d584be7264f87aac328a1bc739ce81b6c", "gemma-4-E4B_q4_0-it.gguf", 5154941280L,
+                    "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee", "Apache-2.0",
+                    R.string.onphone_note_gemma_e4b, CONTEXT),
     };
 
     /** Where it runs: the user's pick ("auto" takes the first that starts, in this order). */
@@ -134,6 +158,11 @@ final class OnPhone {
     static Model model(Context c, String id) {
         for (Model m : allModels(c)) if (m.id.equals(id)) return m;
         return null;
+    }
+
+    static Model defaultModel(Context c) {
+        Model m = model(c, DEFAULT_ID);
+        return m != null ? m : MODELS[0];
     }
 
     /** The tested models, then the single-file GGUF models the user picked from Hugging Face. */
@@ -176,8 +205,7 @@ final class OnPhone {
         Model m = existing != null ? existing : new Model(id, name == null || name.isEmpty() ? file : name, repo, url, file,
                 size, sha256, license == null ? "" : license, 0, context <= 0 ? CONTEXT : context,
                 "Hugging Face · " + repo);
-        String err = getEngine(c);
-        if (err == null) err = downloadModel(c, m);
+        String err = download(c, m);
         if (err != null) return err;
         if (existing == null) {
             List<Model> extra = extras(c);
@@ -188,8 +216,13 @@ final class OnPhone {
         return null;
     }
 
-    private static File dir(Context c) {
-        return new File(Linux.root(c), "root/.buddy/onphone");
+    /** The engine folder, including the 0.2 layout when that is what is already on the phone. */
+    private static File engineRoot(Context c) {
+        File now = Storage.engineDir(c);
+        if (new File(now, "bin/llama-server").isFile()) return now;
+        File old = Storage.legacyEngineDir(c);
+        if (new File(old, "bin/llama-server").isFile()) return old;
+        return now;
     }
 
     /** The phone's memory as Android reports it (0 if it doesn't say). */
@@ -221,12 +254,12 @@ final class OnPhone {
     }
 
     static boolean engineReady(Context c) {
-        return new File(dir(c), "engine/bin/llama-server").isFile()
+        return new File(engineRoot(c), "bin/llama-server").isFile()
                 && ENGINE.equals(sp(c).getString("engine", "")) && snapdragon() == sp(c).getBoolean("engine_snapdragon", false);
     }
 
     static boolean downloaded(Context c, Model m) {
-        return new File(dir(c), "models/" + m.file).isFile();
+        return Storage.findModel(c, m.file) != null;
     }
 
     static List<Model> downloaded(Context c) {
@@ -237,13 +270,15 @@ final class OnPhone {
 
     /** Bytes of it on the phone so far (a download in progress: its .part file). */
     static long progress(Context c, Model m) {
-        File f = new File(dir(c), "models/" + m.file + ".part");
-        return f.isFile() ? f.length() : 0;
+        File f = Storage.findPart(c, m.file);
+        return f != null && f.isFile() ? f.length() : 0;
     }
 
     static long engineProgress(Context c) {
-        File f = new File(dir(c), "tmp/engine.tgz");
-        return f.isFile() ? f.length() : 0;
+        File part = new File(Storage.engineTmp(c), "engine.tgz.part");
+        if (part.isFile()) return part.length();
+        File full = new File(Storage.engineTmp(c), "engine.tgz");
+        return full.isFile() ? full.length() : 0;
     }
 
     static String device(Context c) {
@@ -279,30 +314,6 @@ final class OnPhone {
 
     // ------------------------------------------------------------------ downloads
 
-    /** Runs onphone-get in Buddy's Linux; null when it went through, else what went wrong. */
-    private static String get(Context c, String... args) {
-        try {
-            Helper.sync(c); // (the script comes with the app's Linux files)
-            String[] cmd = new String[args.length + 2];
-            cmd[0] = "/bin/bash";
-            cmd[1] = "/root/bin/onphone-get";
-            System.arraycopy(args, 0, cmd, 2, args.length);
-            Process p = Linux.builder(c, cmd).redirectErrorStream(true).start();
-            p.getOutputStream().close();
-            StringBuilder out = new StringBuilder();
-            try (InputStream in = p.getInputStream()) {
-                byte[] b = new byte[4096];
-                int n;
-                while ((n = in.read(b)) > 0) if (out.length() < 4000) out.append(new String(b, 0, n, "UTF-8"));
-            }
-            int code = p.waitFor();
-            String said = out.toString().trim();
-            return code == 0 && said.endsWith("OK") ? null : said.isEmpty() ? "exit " + code : said;
-        } catch (Exception e) {
-            return String.valueOf(e.getMessage());
-        }
-    }
-
     /** Downloads and the engine each have a lock of their own: the screen never waits behind either. */
     private static final Object DOWNLOADS = new Object(), ENGINE_LOCK = new Object();
 
@@ -316,49 +327,95 @@ final class OnPhone {
     private static String getEngine0(Context c) {
         if (engineReady(c)) return null;
         boolean sd = snapdragon();
-        String err = get(c, "engine", ENGINE_URL + (sd ? "-snapdragon" : "") + ".tar.gz", sd ? SNAPDRAGON_SHA : PLAIN_SHA);
-        if (err == null) sp(c).edit().putString("engine", ENGINE).putBoolean("engine_snapdragon", sd).apply();
-        return err;
+        File tmp = Storage.engineTmp(c);
+        if (!tmp.isDirectory() && !tmp.mkdirs()) return "Could not create the engine folder.";
+        File tgz = new File(tmp, "engine.tgz");
+        long free = Storage.freeBytes(Storage.engineDir(c));
+        long need = engineSize() * 2 + (128L << 20);
+        if (free > 0 && free < need) {
+            return "Not enough free storage for llama.cpp: " + DeviceProfile.bytes(need) + " needed, "
+                    + DeviceProfile.bytes(free) + " free.";
+        }
+        String url = ENGINE_URL + (sd ? "-snapdragon" : "") + ".tar.gz";
+        String err = fetch(c, url, sd ? SNAPDRAGON_SHA : PLAIN_SHA, tgz, engineSize(), false);
+        if (err != null) return err;
+        try {
+            installEngine(c, tgz);
+        } catch (Exception e) {
+            return "Could not unpack llama.cpp: " + e.getMessage();
+        }
+        if (!engineReady(c)) return "llama.cpp didn't unpack correctly.";
+        sp(c).edit().putString("engine", ENGINE).putBoolean("engine_snapdragon", sd).apply();
+        return null;
     }
 
-    /** Fetches the engine (if needed) and the model, then lists it as one of the service's; null when done. */
+    /** Fetches the engine (if needed) and the model at the same time; null when both are there. */
     static String download(Context c, Model m) {
-        String err = getEngine(c);
-        if (err == null) err = downloadModel(c, m);
-        if (err == null) sync(c);
-        return err;
+        final String[] modelErr = {null};
+        Thread model = new Thread(() -> modelErr[0] = downloadModel(c, m), "onphone-model");
+        model.start();
+        String engineErr = getEngine(c);
+        try {
+            model.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "Download interrupted.";
+        }
+        if (engineErr != null) return engineErr;
+        if (modelErr[0] != null) return modelErr[0];
+        sync(c);
+        return null;
     }
 
     /**
-     * Fetches a model straight into Neaux's files with resume and SHA-256 checking. Hugging Face's token, when one is
+     * Fetches a model into the chosen model folder with resume and SHA-256 checking. Hugging Face's token, when one is
      * saved, stays in Android: it is sent as a request header and never written into Neaux's Linux.
      */
     private static String downloadModel(Context c, Model m) {
-        File models = new File(dir(c), "models");
-        if (!models.isDirectory() && !models.mkdirs()) return "Could not create the models folder.";
-        File target = new File(models, m.file);
-        if (target.isFile()) return null;
-        long free = Storage.freeBytes(c);
+        if (Storage.findModel(c, m.file) != null) return null;
+        File part = Storage.findPart(c, m.file);
+        File target = part != null ? new File(part.getParentFile(), m.file) : Storage.modelFile(c, m.file);
+        File models = target.getParentFile();
+        if (models == null || (!models.isDirectory() && !models.mkdirs()))
+            return "Could not create the models folder.";
+        long free = Storage.freeBytes(models);
         long need = m.size > 0 ? m.size : 0;
-        if (free > 0 && need > 0 && free < need + (128L << 20)) {
+        long have = part != null && part.isFile() ? part.length() : 0;
+        long remaining = Math.max(0, need - have);
+        if (free > 0 && need > 0 && free < remaining + (128L << 20)) {
             return "Not enough free storage: " + DeviceProfile.bytes(need) + " needed, "
                     + DeviceProfile.bytes(free) + " free.";
         }
-        File part = new File(models, m.file + ".part");
+        return fetch(c, m.url, m.sha256, target, m.size, true);
+    }
+
+    /** Resumable download with optional Hugging Face auth; the .part file stays on failure so a retry continues. */
+    private static String fetch(Context c, String url, String sha, File target, long size, boolean hf) {
+        File part = new File(target.getPath() + ".part");
+        if (target.isFile()) {
+            if (sha == null || sha.trim().isEmpty()) return null;
+            try {
+                if (sha256(target).equalsIgnoreCase(sha.trim())) return null;
+            } catch (Exception ignored) {
+            }
+            //noinspection ResultOfMethodCallIgnored
+            target.delete();
+        }
         long have = part.isFile() ? part.length() : 0;
-        if (m.size > 0 && have > m.size) {
+        if (size > 0 && have > size) {
+            //noinspection ResultOfMethodCallIgnored
             part.delete();
             have = 0;
         }
         HttpURLConnection con = null;
         try {
-            con = (HttpURLConnection) new URL(m.url).openConnection();
+            con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(20000);
             con.setReadTimeout(60000);
             con.setInstanceFollowRedirects(true);
-            con.setRequestProperty("User-Agent", "Neaux/0.2.0 (Android model library)");
+            con.setRequestProperty("User-Agent", "Neaux/0.3.0 (Android model library)");
             con.setRequestProperty("Accept", "application/octet-stream");
-            if (m.url.contains("huggingface.co")) {
+            if (hf) {
                 String token = Secrets.get(c, "hf_token");
                 if (token != null && !token.trim().isEmpty()) {
                     con.setRequestProperty("Authorization", "Bearer " + token.trim());
@@ -367,6 +424,11 @@ final class OnPhone {
             if (have > 0) con.setRequestProperty("Range", "bytes=" + have + "-");
             int code = con.getResponseCode();
             if (code == 416) {
+                if (sha != null && !sha.trim().isEmpty() && part.isFile()
+                        && sha256(part).equalsIgnoreCase(sha.trim())) {
+                    if (part.renameTo(target)) return null;
+                }
+                //noinspection ResultOfMethodCallIgnored
                 part.delete();
                 return "The partial download could not be resumed. Try again.";
             }
@@ -375,6 +437,7 @@ final class OnPhone {
                 return "HTTP " + code + (detail.isEmpty() ? "" : " · " + detail);
             }
             if (code == 200 && have > 0) { // server ignored Range: start over rather than append a second copy
+                //noinspection ResultOfMethodCallIgnored
                 part.delete();
                 have = 0;
             }
@@ -384,22 +447,26 @@ final class OnPhone {
                 long total = have;
                 int n;
                 while ((n = in.read(buf)) > 0) {
+                    if (cancelled) return "Cancelled.";
                     total += n;
-                    if (m.size > 0 && total > m.size + (8L << 20)) {
+                    if (size > 0 && total > size + (8L << 20)) {
+                        //noinspection ResultOfMethodCallIgnored
                         part.delete();
                         return "The server sent more data than the file's listed size.";
                     }
                     out.write(buf, 0, n);
                 }
             }
-            if (m.sha256 != null && !m.sha256.trim().isEmpty()) {
+            if (sha != null && !sha.trim().isEmpty()) {
                 String sum = sha256(part);
-                if (!sum.equalsIgnoreCase(m.sha256.trim())) {
+                if (!sum.equalsIgnoreCase(sha.trim())) {
+                    //noinspection ResultOfMethodCallIgnored
                     part.delete();
                     return "The download didn't match its SHA-256 checksum. Try again.";
                 }
             }
             if (!part.renameTo(target)) {
+                //noinspection ResultOfMethodCallIgnored
                 part.delete();
                 return "Could not put the model in place.";
             }
@@ -408,6 +475,73 @@ final class OnPhone {
             return String.valueOf(e.getMessage());
         } finally {
             if (con != null) con.disconnect();
+        }
+    }
+
+    /** Unpacks llama.cpp into internal storage: bin/llama-server and the shared libraries it loads. */
+    private static void installEngine(Context c, File tgz) throws Exception {
+        File base = Storage.engineDir(c);
+        File staging = new File(base.getParentFile(), "engine.staging");
+        Linux.deleteTree(staging);
+        if (!staging.mkdirs()) throw new Exception("Could not create the engine staging folder.");
+        try (InputStream in = new GZIPInputStream(new BufferedInputStream(new FileInputStream(tgz)))) {
+            Linux.untar(in, staging);
+        }
+        File server = find(staging, "llama-server");
+        if (server == null) throw new Exception("The archive has no llama-server.");
+        File bin = new File(staging, "bin");
+        File lib = new File(staging, "lib");
+        bin.mkdirs();
+        lib.mkdirs();
+        copy(server, new File(bin, "llama-server"));
+        File libSrc = new File(server.getParentFile().getParentFile(), "lib");
+        if (!libSrc.isDirectory()) libSrc = server.getParentFile();
+        Set<String> names = new HashSet<>();
+        copyLibs(libSrc, lib, names);
+        if (!new File(lib, "libllama.so").isFile()) throw new Exception("The archive has no libllama.so.");
+        if (!new File(bin, "llama-server").setExecutable(true)) throw new Exception("Could not make llama-server runnable.");
+        for (File f : staging.listFiles()) {
+            if (!"bin".equals(f.getName()) && !"lib".equals(f.getName())) Linux.deleteTree(f);
+        }
+        Linux.deleteTree(base);
+        if (!staging.renameTo(base)) throw new Exception("Could not put the engine in place.");
+        //noinspection ResultOfMethodCallIgnored
+        tgz.delete();
+    }
+
+    private static File find(File dir, String name) {
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.isFile() && f.getName().equals(name)) return f;
+            if (f.isDirectory()) {
+                File found = find(f, name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void copyLibs(File dir, File out, Set<String> seen) throws Exception {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) {
+                copyLibs(f, out, seen);
+            } else if (f.getName().endsWith(".so")) {
+                String n = f.getName();
+                if (n.endsWith("-impl.so") && !"libllama-server-impl.so".equals(n)) continue;
+                if (seen.add(n)) copy(f, new File(out, n));
+            }
+        }
+    }
+
+    private static void copy(File src, File dst) throws Exception {
+        if (src.getCanonicalFile().equals(dst.getCanonicalFile())) return;
+        try (InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
     }
 
@@ -443,23 +577,17 @@ final class OnPhone {
      */
     static void cancel(Context c) {
         cancelled = true;
-        final Context app = c.getApplicationContext();
-        final boolean engine = !engineReady(c);
-        new Thread(() -> {
-            try { // curl first, then the script; the [x] keeps each pattern from matching this command's own shell
-                Linux.exec(app, engine ? "pkill -f '[c]url -sSfL --retry 3' ; pkill -f '[o]nphone-get'"
-                        : "pkill -f '[c]url -sSfL --retry 3 .*[.]part' ; pkill -f '[o]nphone-get model'", 10);
-            } catch (Exception ignored) {
-            }
-        }, "onphone-cancel").start();
     }
 
     static void delete(Context c, Model m) {
         if (m.id.equals(running)) stopWhenIdle();
         //noinspection ResultOfMethodCallIgnored
-        new File(dir(c), "models/" + m.file).delete();
-        //noinspection ResultOfMethodCallIgnored
-        new File(dir(c), "models/" + m.file + ".part").delete();
+        for (File root : Storage.modelRoots(c)) {
+            //noinspection ResultOfMethodCallIgnored
+            new File(root, m.file).delete();
+            //noinspection ResultOfMethodCallIgnored
+            new File(root, m.file + ".part").delete();
+        }
         List<Model> extra = extras(c);
         for (int i = extra.size() - 1; i >= 0; i--) if (extra.get(i).id.equals(m.id)) extra.remove(i);
         saveExtras(c, extra);
@@ -709,13 +837,15 @@ final class OnPhone {
     private static final String[] DEV = {"npu", "HTP0", "gpu", "GPUOpenCL", "cpu", "none"};
 
     private static String start(Context c, Model m, String device) {
-        File engine = new File(dir(c), "engine");
+        File engine = engineRoot(c);
+        File model = Storage.findModel(c, m.file);
+        if (model == null) return m.name + " isn't downloaded.";
         String dev = "none";
         for (int i = 0; i < DEV.length; i += 2) if (DEV[i].equals(device)) dev = DEV[i + 1];
         List<String> cmd = new ArrayList<>();
         cmd.add("/system/bin/linker64"); // Android runs a downloaded program only through its own loader
         cmd.add(new File(engine, "bin/llama-server").getAbsolutePath());
-        String[] args = {"-m", new File(dir(c), "models/" + m.file).getAbsolutePath(), "--host", "127.0.0.1",
+        String[] args = {"-m", model.getAbsolutePath(), "--host", "127.0.0.1",
                 "--port", String.valueOf(PORT), "--jinja", "-c", String.valueOf(m.context), "-np", "1",
                 "-dev", dev, "-ngl", "none".equals(dev) ? "0" : "99", "--alias", m.id, "--no-webui",
                 // small models can think in circles (Qwen3.5 2B spent 7 minutes on a chat's title): capped, and since

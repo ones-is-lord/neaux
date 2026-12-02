@@ -45,6 +45,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
     private int accessTries;
     private boolean stuckOpen;
     private boolean backendBusy, backendStarted;
+    private boolean phoneBusy;
     private String backendError = "";
     /** After Back, stay on the (possibly done) step until the user moves on themselves. */
     private boolean noAutoAdvance;
@@ -187,6 +188,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
 
     private void finishGuide() {
         Prefs.setOnboarded(this, true);
+        Dependencies.ensureAll(this);
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
     }
@@ -516,6 +518,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
         c.setBackground(outlined(this, CARD, 12, GitHub.login != null && !GitHub.login.isEmpty() ? OK : OUTLINE, 1));
+        elevate(c, 2);
         LinearLayout head = row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(title(this, "GITHUB", 14), weight1());
@@ -571,6 +574,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
         c.setBackground(outlined(this, CARD, 12, linked ? OK : OUTLINE, 1));
+        elevate(c, 2);
         LinearLayout head = row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(title(this, name, 14), weight1());
@@ -602,6 +606,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
         c.setBackground(outlined(this, CARD, 12, ready ? OK : OUTLINE, 1));
+        elevate(c, 2);
         LinearLayout head = row(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(title(this, name.toUpperCase(), 14), weight1());
@@ -735,6 +740,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             LinearLayout r = row(this);
             r.setPaddingRelative(dp(this, 14), dp(this, 14), dp(this, 14), dp(this, 14));
             r.setBackground(outlined(this, CARD, 16, on ? ACCENT : OUTLINE, on ? 2 : 1));
+            elevate(r, on ? 3 : 1);
             if ("both".equals(o[0])) {
                 LinearLayout two = row(this);
                 TextView a = agentTile(this, "claude");
@@ -797,6 +803,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             LinearLayout card = column(this);
             card.setPaddingRelative(dp(this, 16), dp(this, 14), dp(this, 16), dp(this, 14));
             card.setBackground(rounded(this, CARD, 16));
+            elevate(card, 2);
             LinearLayout r = row(this);
             r.addView(agentTile(this, a));
             LinearLayout t = column(this);
@@ -849,12 +856,67 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             p.topMargin = dp(this, 12);
             body.addView(card, p);
         }
-        if (Prefs.localSetup(this)) localServerCard();
+        if (Prefs.localSetup(this)) {
+            onPhoneCard();
+            localServerCard();
+        }
         if (!ok) {
             note(getString(R.string.onboarding_agents_wifi));
             stuck(getString(R.string.onboarding_stuck_sign_in_q), getString(R.string.onboarding_stuck_sign_in_a),
                     getString(R.string.onboarding_stuck_install_q), getString(R.string.onboarding_stuck_install_a));
         }
+    }
+
+    /** The fast default: Qwen 0.5B and llama.cpp download together, no Linux needed. */
+    private void onPhoneCard() {
+        OnPhone.Model m = OnPhone.defaultModel(this);
+        boolean have = OnPhone.downloaded(this, m), engine = OnPhone.engineReady(this);
+        LinearLayout card = column(this);
+        card.setPaddingRelative(dp(this, 16), dp(this, 14), dp(this, 16), dp(this, 14));
+        card.setBackground(outlined(this, CARD, 16, ACCENT, 2));
+        elevate(card, 3);
+        LinearLayout r = row(this);
+        r.addView(icon(this, R.drawable.ms_terminal, ACCENT_TEXT, 28),
+                new LinearLayout.LayoutParams(dp(this, 40), dp(this, 40)));
+        LinearLayout t = column(this);
+        t.setPaddingRelative(dp(this, 12), 0, 0, 0);
+        t.addView(title(this, "ON-DEVICE DEFAULT", 15));
+        t.addView(single(monoText(this, m.name + " + LLAMA.CPP  ·  " + DeviceProfile.bytes(m.size)
+                + " model", 11, MUTED)));
+        r.addView(t, weight1());
+        if (have && engine) r.addView(icon(this, R.drawable.ms_check, OK, 22));
+        card.addView(r, full());
+        card.addView(text(this, "Small, fast and under 1.5 GB. The engine and model download in parallel, "
+                + "with resume; no Linux is needed to run it.", 13, MUTED));
+        if (phoneBusy) {
+            LinearLayout spin = row(this);
+            spin.setPaddingRelative(0, dp(this, 10), 0, 0);
+            spin.addView(spinner(this, 20));
+            TextView s = text(this, "Downloading engine + model…", 13, TEXT);
+            s.setPaddingRelative(dp(this, 10), 0, 0, 0);
+            spin.addView(s, weight1());
+            card.addView(spin, full());
+        } else if (!(have && engine)) {
+            Button b = button(this, "FAST TRACK DOWNLOAD", true);
+            b.setOnClickListener(v -> {
+                phoneBusy = true;
+                render();
+                final Context app = getApplicationContext();
+                new Thread(() -> {
+                    OnPhone.cancelled = false;
+                    OnPhone.download(app, m);
+                    runOnUiThread(() -> {
+                        phoneBusy = false;
+                        render();
+                        checkAdvance();
+                    });
+                }, "neaux-onphone").start();
+            });
+            card.addView(b, wrap());
+        }
+        LinearLayout.LayoutParams lp = full();
+        lp.topMargin = dp(this, 12);
+        body.addView(card, lp);
     }
 
     /** "Local model": the user's own server, added in the sheet every service is (the guide goes on once it's saved). */
@@ -869,6 +931,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         LinearLayout card = column(this);
         card.setPaddingRelative(dp(this, 16), dp(this, 14), dp(this, 16), dp(this, 14));
         card.setBackground(rounded(this, CARD, 16));
+        elevate(card, 2);
         LinearLayout r = row(this);
         r.addView(icon(this, R.drawable.ms_terminal, ACCENT_TEXT, 28), new LinearLayout.LayoutParams(dp(this, 40), dp(this, 40)));
         LinearLayout t = column(this);
@@ -948,6 +1011,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         note(getString(R.string.onboarding_try_tip));
         primary(getString(R.string.onboarding_try_now), v -> {
             Prefs.setOnboarded(this, true);
+            Dependencies.ensureAll(this);
             ChatHub hub = ChatHub.get(this);
             Sessions.Session s = hub.create(Prefs.backend(this));
             hub.select(s);

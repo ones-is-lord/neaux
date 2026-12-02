@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180">
+  <rect width="720" height="180" fill="#050805"/>
+  <g transform="translate(40,36)">
+    <circle cx="54" cy="54" r="30" fill="none" stroke="#00FF41" stroke-opacity="0.5" stroke-width="2.2"/>
+    <path d="M38 69V39h4l24 24V39" fill="none" stroke="#00FF41" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M63 69h7M31 39h7" fill="none" stroke="#00E5FF" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <text x="170" y="102" font-family="monospace" font-size="72" fill="#00FF41" letter-spacing="6">NEAUX</text>
+  <text x="172" y="128" font-family="monospace" font-size="18" fill="#7CFFB2" letter-spacing="2">THE ONE AGENT TO BE YOUR PROJECT'S HERO</text>
+</svg>

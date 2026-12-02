@@ -1,0 +1,16 @@
+Neaux UI reference images (copied from Buddy chat session 39e72e9ddd2a)
+Use these as visual targets for Gemini/UI refinement.
+
+Files:
+- /sdcard/mr. Anderson/ui-references/reference-1-754bb061_22696.jpg
+- /sdcard/mr. Anderson/ui-references/reference-2-65f0e4ef_22697.jpg
+- /sdcard/mr. Anderson/ui-references/reference-3-4e5d7d60_22700.jpg
+- /sdcard/mr. Anderson/ui-references/reference-4-e2ded489_22699.jpg
+
+How to use:
+1. In Gemini/Android Studio assistant, attach all 4 images (or the most relevant one per pass).
+2. Use GEMINI_NEAUX_UI_MATCH_PROMPT.txt in /sdcard/mr. Anderson/.
+3. Ask for a gap table first: element | reference | current | file/resource to change.
+4. Then do one pass at a time (tokens/drawables, shell, one screen), build after each pass.
+
+Note: This model could not view the images; Gemini Vision or a human should use them directly.

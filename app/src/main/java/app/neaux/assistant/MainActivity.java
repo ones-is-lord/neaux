@@ -169,6 +169,7 @@ public class MainActivity extends Screen implements ChatHub.Listener, Account.Li
     }
 
     @Override
+    @android.annotation.SuppressLint("GestureBackNavigation") // handled by OnBackInvoked where available
     public void onBackPressed() { // Android 11 and 12
         if (showArchived) setArchivedView(false);
         else super.onBackPressed();

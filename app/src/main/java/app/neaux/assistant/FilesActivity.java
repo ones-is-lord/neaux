@@ -375,6 +375,7 @@ public class FilesActivity extends Screen {
     }
 
     @Override
+    @android.annotation.SuppressLint("GestureBackNavigation") // handled by OnBackInvoked where available
     public void onBackPressed() { // Android 11 and 12
         if (!goBack()) super.onBackPressed();
     }

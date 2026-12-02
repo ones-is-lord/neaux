@@ -4,7 +4,7 @@
 
 - [ ] Install `build/neaux-debug.apk` on an Android 11+ phone and smoke test every screen.
 - [ ] Check the launcher icon, status bar colours and back navigation on a real device.
-- [ ] Run `./gradlew :app:lint` in Android Studio with JDK 17 / SDK 36 and fix real findings.
+- [x] Run `./gradlew :app:lint` with JDK 21 / SDK 36 and fix real findings (0 errors).
 - [ ] Test DGAF enable/disable, the 45-second lock, kill switch and audit verification across process restarts.
 - [ ] Test prompt compose with each builtin profile and with no profile bound.
 - [ ] Test GGUF import with a small real model (for example a 1B Q4_K_M file) and confirm metadata and runability.

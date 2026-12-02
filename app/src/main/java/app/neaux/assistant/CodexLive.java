@@ -750,6 +750,7 @@ final class CodexLive {
     private static final ArrayDeque<byte[]> chunks = new ArrayDeque<>();
 
     /** Echo-cancelled where the phone has it (voice-call source), so the voice doesn't hear itself. */
+    @SuppressLint("MissingPermission") // Voice.micAllowed() checks RECORD_AUDIO first
     private static boolean startCapture() {
         if (recording) return true;
         if (!Voice.micAllowed(app)) return false;

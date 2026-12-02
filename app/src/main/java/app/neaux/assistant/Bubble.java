@@ -1446,7 +1446,8 @@ final class Bubble implements ChatHub.Listener {
     }
 
     private void unregisterBack() {
-        if (backDispatcher != null) backDispatcher.unregisterOnBackInvokedCallback(backCallback);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backDispatcher != null)
+            backDispatcher.unregisterOnBackInvokedCallback(backCallback);
         backDispatcher = null;
     }
 

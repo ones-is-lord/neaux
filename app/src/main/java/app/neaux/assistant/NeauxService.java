@@ -87,6 +87,7 @@ public class NeauxService extends AccessibilityService implements McpServer.Hand
     };
 
     @Override
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // flag is passed on API 33+
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;

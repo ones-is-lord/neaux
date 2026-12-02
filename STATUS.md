@@ -23,6 +23,7 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - `SkillManifest` / `SkillValidator` accept a valid skill and reject a bad version, path traversal and disallowed file type; dangerous command patterns raise warnings.
 - `PromptRecord` / `PromptProfile` JSON round-trip preserves ids, layers, text, triggers, skills, parent and builtin state.
 - APK signature verification and `zipalign -c 4` pass.
+- `./gradlew :app:lintGithubDebug` passes with 0 errors (360 warnings, mostly unused upstream resources).
 - `javac --release 8 -Xlint:all` reports 0 errors and no non-deprecation warnings; the remaining 54 warnings are
   deprecated Android APIs used by the upstream Buddy code.
 
@@ -47,7 +48,7 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 ## Not verified
 
 - No Android device or emulator is available in this environment (`/dev/kvm` is absent), so there has been no runtime/UI smoke test.
-- Android Studio/Gradle sync and `./gradlew lint` were not run here; the desktop build path is the verified path.
+- Android Studio/Gradle sync was not run; the desktop build and Gradle lint paths are verified.
 - No instrumentation tests exist yet.
 
 ## Known gaps

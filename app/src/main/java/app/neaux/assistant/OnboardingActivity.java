@@ -106,6 +106,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
     }
 
     @Override
+    @android.annotation.SuppressLint("GestureBackNavigation") // handled by OnBackInvoked where available
     public void onBackPressed() {
         if (step > WELCOME) {
             noAutoAdvance = true;

@@ -844,7 +844,7 @@
     <string name="transcript_empty">Nenhuma mensagem legível nesta sessão.</string>
     <!-- Above the messages. %1$d = how many of the session's last messages are shown. -->
     <plurals name="transcript_last_messages">
-        <item quantity="one">última mensagem · somente leitura</item>
+        <item quantity="one">%1$d mensagem · somente leitura</item>
         <item quantity="other">últimas %1$d mensagens · somente leitura</item>
     </plurals>
 

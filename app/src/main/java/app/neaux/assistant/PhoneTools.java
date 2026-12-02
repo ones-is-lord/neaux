@@ -811,7 +811,7 @@ final class PhoneTools {
         }
         LocationManager lm = (LocationManager) svc.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null || !lm.isLocationEnabled()) return "Location is turned off on the phone. Ask the user to turn it on.";
-        String provider = lm.hasProvider(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER
+        String provider = lm.getAllProviders().contains(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER
                 : lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
         AtomicReference<Location> got = new AtomicReference<>();
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);

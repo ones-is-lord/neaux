@@ -212,6 +212,7 @@ public final class Shell {
             }
 
             @Override
+            @android.annotation.SuppressLint("NewApi") // only reached on API 31+, where the override exists
             public AttributionSource getAttributionSource() {
                 return new AttributionSource.Builder(android.os.Process.SHELL_UID).setPackageName("com.android.shell").build();
             }
@@ -517,6 +518,7 @@ public final class Shell {
         return true;
     }
 
+    @android.annotation.SuppressLint("WrongConstant") // the high bits are documented virtual-display flags
     private static Screen open(String chat, int w, int h, int dpi) throws Exception {
         if (!chat.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException("bad chat");
         if (dm == null) throw new IllegalStateException("this phone doesn't let the helper make a screen of its own (" + noDisplays + ")");

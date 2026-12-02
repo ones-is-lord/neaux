@@ -20,6 +20,7 @@ import java.util.Locale;
 /** Live Hugging Face model cards and GGUF file lists, with device-fit recommendations. */
 public final class HuggingFaceCatalog {
     private static final String API = "https://huggingface.co/api/models";
+    private static volatile String token;
 
     public static final class Card {
         public String id = "", pipeline = "", createdAt = "", license = "";
@@ -55,6 +56,11 @@ public final class HuggingFaceCatalog {
     }
 
     private HuggingFaceCatalog() {
+    }
+
+    /** A saved Hugging Face token: unlocks gated repos and raises the API's rate limit. */
+    public static void setToken(String value) {
+        token = value == null || value.trim().isEmpty() ? null : value.trim();
     }
 
     public static List<Card> search(String query, int limit) throws Exception {
@@ -163,6 +169,7 @@ public final class HuggingFaceCatalog {
             con.setReadTimeout(25000);
             con.setRequestProperty("Accept", "application/json");
             con.setRequestProperty("User-Agent", "Neaux/0.1 (Android local model library)");
+            if (token != null) con.setRequestProperty("Authorization", "Bearer " + token);
             int code = con.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? con.getInputStream() : con.getErrorStream();
             if (in == null) throw new Exception("HTTP " + code);

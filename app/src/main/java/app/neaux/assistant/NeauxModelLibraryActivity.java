@@ -49,6 +49,7 @@ public class NeauxModelLibraryActivity extends Screen {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        HuggingFaceCatalog.setToken(Secrets.get(this, "hf_token"));
         NeauxTheme.edgeToEdge(this);
         LinearLayout root = column(this);
         root.setBackground(NeauxTheme.grid(this));
@@ -86,6 +87,7 @@ public class NeauxModelLibraryActivity extends Screen {
     @Override
     protected void onResume() {
         super.onResume();
+        HuggingFaceCatalog.setToken(Secrets.get(this, "hf_token"));
         if (GitHub.login == null && Linux.installed(this)) GitHub.refresh(this);
         OnPhone.sync(this);
         render();
@@ -126,6 +128,17 @@ public class NeauxModelLibraryActivity extends Screen {
         hf.addView(NeauxTheme.mono(this,
                 "Search GGUF text-generation models. Neaux checks the file list, recommends a quant for this device, "
                         + "and downloads it through llama.cpp.", 11, NeauxTheme.MUTED), gap(4));
+        if (!NeauxLinks.hasHf(this)) {
+            LinearLayout link = row(this);
+            link.setGravity(Gravity.CENTER_VERTICAL);
+            link.addView(NeauxTheme.mono(this, "No Hugging Face token: gated repos won't download.",
+                    10, NeauxTheme.WARN), weight1());
+            Button b = outlinedButton(this, "LINK HF", NeauxTheme.SECONDARY);
+            b.setOnClickListener(v -> startActivity(new Intent(this, OnboardingActivity.class)
+                    .putExtra("step", OnboardingActivity.LINK)));
+            link.addView(b);
+            hf.addView(link, gap(4));
+        }
         LinearLayout searchRow = row(this);
         search = new EditText(this);
         search.setSingleLine(true);
@@ -416,6 +429,12 @@ public class NeauxModelLibraryActivity extends Screen {
         String fit = device.fit(file.size);
         if ("Won't fit".equals(fit)) {
             Toast.makeText(this, "This file is larger than the device budget.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        long free = Storage.freeBytes(this);
+        if (free > 0 && free < file.size + (256L << 20)) {
+            Toast.makeText(this, "Not enough free storage: " + DeviceProfile.bytes(file.size)
+                    + " needed, " + DeviceProfile.bytes(free) + " free.", Toast.LENGTH_LONG).show();
             return;
         }
         int context = 4096;

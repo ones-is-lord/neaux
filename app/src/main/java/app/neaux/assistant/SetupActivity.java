@@ -623,6 +623,12 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
         more.addView(valueRow("GitHub", gh ? "@" + GitHub.login : getString(R.string.agents_github_none),
                 v -> startActivity(new Intent(this, GitHubActivity.class))), full());
         more.addView(divider(), lineParams());
+        more.addView(valueRow("Hugging Face", NeauxLinks.hasHf(this) ? "TOKEN SAVED" : "NOT LINKED",
+                v -> startActivity(new Intent(this, OnboardingActivity.class).putExtra("step", OnboardingActivity.LINK))), full());
+        more.addView(divider(), lineParams());
+        more.addView(valueRow("OpenHands Cloud", NeauxLinks.hasOpenHands(this) ? "API KEY SAVED" : "NOT LINKED",
+                v -> startActivity(new Intent(this, OnboardingActivity.class).putExtra("step", OnboardingActivity.LINK))), full());
+        more.addView(divider(), lineParams());
         more.addView(valueRow("Local / cloud", Prefs.localSetup(this) ? "LOCAL · llama.cpp" : "CLOUD · agent",
                 v -> modeSheet()), full());
         more.addView(divider(), lineParams());

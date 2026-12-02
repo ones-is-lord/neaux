@@ -5,17 +5,23 @@ import android.content.SharedPreferences;
 import android.os.Build;
 
 import app.neaux.core.NeauxStore;
+import app.neaux.models.DeviceProfile;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Models on this phone (issue #63): Buddy downloads llama.cpp's official Android build and a model, and runs the model
@@ -171,7 +177,7 @@ final class OnPhone {
                 size, sha256, license == null ? "" : license, 0, context <= 0 ? CONTEXT : context,
                 "Hugging Face · " + repo);
         String err = getEngine(c);
-        if (err == null && !downloaded(c, m)) err = get(c, "model", m.url, m.sha256, m.file);
+        if (err == null) err = downloadModel(c, m);
         if (err != null) return err;
         if (existing == null) {
             List<Model> extra = extras(c);
@@ -318,9 +324,114 @@ final class OnPhone {
     /** Fetches the engine (if needed) and the model, then lists it as one of the service's; null when done. */
     static String download(Context c, Model m) {
         String err = getEngine(c);
-        if (err == null && !downloaded(c, m)) err = get(c, "model", m.url, m.sha256, m.file);
+        if (err == null) err = downloadModel(c, m);
         if (err == null) sync(c);
         return err;
+    }
+
+    /**
+     * Fetches a model straight into Neaux's files with resume and SHA-256 checking. Hugging Face's token, when one is
+     * saved, stays in Android: it is sent as a request header and never written into Neaux's Linux.
+     */
+    private static String downloadModel(Context c, Model m) {
+        File models = new File(dir(c), "models");
+        if (!models.isDirectory() && !models.mkdirs()) return "Could not create the models folder.";
+        File target = new File(models, m.file);
+        if (target.isFile()) return null;
+        long free = Storage.freeBytes(c);
+        long need = m.size > 0 ? m.size : 0;
+        if (free > 0 && need > 0 && free < need + (128L << 20)) {
+            return "Not enough free storage: " + DeviceProfile.bytes(need) + " needed, "
+                    + DeviceProfile.bytes(free) + " free.";
+        }
+        File part = new File(models, m.file + ".part");
+        long have = part.isFile() ? part.length() : 0;
+        if (m.size > 0 && have > m.size) {
+            part.delete();
+            have = 0;
+        }
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(m.url).openConnection();
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(60000);
+            con.setInstanceFollowRedirects(true);
+            con.setRequestProperty("User-Agent", "Neaux/0.2.0 (Android model library)");
+            con.setRequestProperty("Accept", "application/octet-stream");
+            if (m.url.contains("huggingface.co")) {
+                String token = Secrets.get(c, "hf_token");
+                if (token != null && !token.trim().isEmpty()) {
+                    con.setRequestProperty("Authorization", "Bearer " + token.trim());
+                }
+            }
+            if (have > 0) con.setRequestProperty("Range", "bytes=" + have + "-");
+            int code = con.getResponseCode();
+            if (code == 416) {
+                part.delete();
+                return "The partial download could not be resumed. Try again.";
+            }
+            if (code != 200 && code != 206) {
+                String detail = readError(con);
+                return "HTTP " + code + (detail.isEmpty() ? "" : " · " + detail);
+            }
+            if (code == 200 && have > 0) { // server ignored Range: start over rather than append a second copy
+                part.delete();
+                have = 0;
+            }
+            try (InputStream in = con.getInputStream();
+                 OutputStream out = new FileOutputStream(part, have > 0)) {
+                byte[] buf = new byte[256 * 1024];
+                long total = have;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (m.size > 0 && total > m.size + (8L << 20)) {
+                        part.delete();
+                        return "The server sent more data than the file's listed size.";
+                    }
+                    out.write(buf, 0, n);
+                }
+            }
+            if (m.sha256 != null && !m.sha256.trim().isEmpty()) {
+                String sum = sha256(part);
+                if (!sum.equalsIgnoreCase(m.sha256.trim())) {
+                    part.delete();
+                    return "The download didn't match its SHA-256 checksum. Try again.";
+                }
+            }
+            if (!part.renameTo(target)) {
+                part.delete();
+                return "Could not put the model in place.";
+            }
+            return null;
+        } catch (Exception e) {
+            return String.valueOf(e.getMessage());
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    private static String readError(HttpURLConnection con) {
+        try (InputStream in = con.getErrorStream()) {
+            if (in == null) return "";
+            byte[] b = new byte[512];
+            int n = in.read(b);
+            return n <= 0 ? "" : new String(b, 0, n, java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : md.digest()) hex.append(String.format(Locale.ROOT, "%02x", b));
+        return hex.toString();
     }
 
     /** Set when the user cancels a download: its end isn't shown as a failure. */

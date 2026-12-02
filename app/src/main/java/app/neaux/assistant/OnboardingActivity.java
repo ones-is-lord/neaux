@@ -1,10 +1,14 @@
 package app.neaux.assistant;
 
+import android.app.AlertDialog;
+import android.app.AppOpsManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -12,13 +16,14 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import app.neaux.models.DeviceProfile;
 import app.neaux.ui.NeauxTheme;
 
 import static app.neaux.assistant.Ui.*;
@@ -28,8 +33,10 @@ import static app.neaux.assistant.Ui.*;
  * sign-in) are detected when the user comes back.
  */
 public class OnboardingActivity extends Screen implements Account.Listener {
-    static final int WELCOME = 0, BRAIN = 1, ACCESS = 2, AGENTS = 3, BACKGROUND = 4, SAFETY = 5, TRY = 6;
+    static final int WELCOME = 0, PERMISSIONS = 1, BACKEND = 2, LINK = 3, BRAIN = 4, AGENTS = 5,
+            BACKGROUND = 6, SAFETY = 7, TRY = 8;
     private static final int LAST = TRY;
+    private static final int REQ_PERMISSIONS = 21;
 
     private ScrollView scroll;
     private LinearLayout body, bottom;
@@ -37,16 +44,20 @@ public class OnboardingActivity extends Screen implements Account.Listener {
     private int step;
     private int accessTries;
     private boolean stuckOpen;
+    private boolean backendBusy, backendStarted;
+    private String backendError = "";
     /** After Back, stay on the (possibly done) step until the user moves on themselves. */
     private boolean noAutoAdvance;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Prefs.onboardVersion(this) < 2) {
-            // 1.x saved its step with the old numbering (it had Termux steps): resume at Accessibility instead
-            if (Prefs.onboardStep(this) > BRAIN) Prefs.setOnboardStep(this, ACCESS);
-            Prefs.setOnboardVersion(this, 2);
+        if (Prefs.onboardVersion(this) < 3) {
+            // Older builds numbered the steps differently and had no permissions/backend/link steps. Anyone part-way
+            // through starts at permissions; the rest of the guide follows from there.
+            int old = Prefs.onboardStep(this);
+            if (old > 0 && old < 6) Prefs.setOnboardStep(this, PERMISSIONS);
+            Prefs.setOnboardVersion(this, 3);
         }
         step = Math.min(Prefs.onboardStep(this), LAST);
         // opened again from Settings after setup was done: from the choice of agent, not the last step
@@ -54,6 +65,10 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             step = BRAIN;
             Prefs.setOnboardStep(this, BRAIN);
             noAutoAdvance = true; // a step that's done already waits for Continue the first time
+        }
+        if (state == null && getIntent().hasExtra("step")) {
+            step = Math.max(WELCOME, Math.min(LAST, getIntent().getIntExtra("step", step)));
+            Prefs.setOnboardStep(this, step);
         }
 
         LinearLayout root = column(this);
@@ -89,6 +104,8 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         super.onResume();
         if (isFinishing()) return;
         Account.addListener(this);
+        GitHub.setListener(this::render);
+        if (Linux.installed(this) && GitHub.login == null) GitHub.refresh(this);
         for (String a : wanted(this)) Account.of(a).refresh(this);
         render();
         checkAdvance();
@@ -97,6 +114,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
     @Override
     protected void onPause() {
         Account.removeListener(this);
+        GitHub.setListener(null);
         super.onPause();
     }
 
@@ -122,8 +140,10 @@ public class OnboardingActivity extends Screen implements Account.Listener {
 
     static boolean done(Context c, int step) {
         switch (step) {
-            case ACCESS:
-                return SetupState.accessibilityEnabled(c);
+            case PERMISSIONS:
+                return false; // the user taps Continue after reviewing the whole matrix
+            case BACKEND:
+                return Linux.installed(c);
             case AGENTS:
                 for (String a : wanted(c)) if (!SetupState.signedIn(c, a)) return false;
                 return !Prefs.localSetup(c) || localServer() != null; // "Local model": its server too
@@ -182,33 +202,17 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             case WELCOME:
                 welcome();
                 break;
+            case PERMISSIONS:
+                permissions();
+                break;
+            case BACKEND:
+                backend();
+                break;
+            case LINK:
+                link();
+                break;
             case BRAIN:
                 brain();
-                break;
-            case ACCESS:
-                header(R.drawable.ms_shield_person, getString(R.string.onboarding_access_title),
-                        getString(ok ? R.string.onboarding_access_done : R.string.onboarding_access_text), ok);
-                if (!ok) {
-                    String agents = Prefs.agents(this);
-                    note(Prefs.localSetup(this) ? getString(R.string.onboarding_access_privacy_local)
-                            : "opencode".equals(agents) ? getString(R.string.onboarding_access_privacy_opencode, agentNames())
-                            : "both".equals(agents) ? getString(R.string.onboarding_access_privacy_both)
-                            : getString(R.string.onboarding_access_privacy, agentNames(),
-                            "codex".equals(agents) ? "OpenAI" : "agy".equals(agents) ? "Google" : "grok".equals(agents) ? "xAI"
-                            : "copilot".equals(agents) ? "GitHub" : "pi".equals(agents) ? getString(R.string.onboarding_pi_provider)
-                            : "Anthropic"));
-                    if (accessTries > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) restrictedHelp();
-                    note(getString(R.string.onboarding_access_list_hint));
-                    primary(getString(R.string.onboarding_access_open), v -> {
-                        accessTries++;
-                        openAccessibilitySettings(this);
-                    });
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        stuck(getString(R.string.onboarding_access_greyed_title),
-                                getString(R.string.onboarding_access_greyed_text), null, null);
-                        secondary(getString(R.string.onboarding_app_info), v -> openAppInfo(getPackageName()));
-                    }
-                }
                 break;
             case AGENTS:
                 agents(ok);
@@ -225,7 +229,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             default:
                 break;
         }
-        if (ok && step != WELCOME && step != BRAIN && step != TRY) {
+        if (ok && step != WELCOME && step != BRAIN && step != TRY && step != PERMISSIONS && step != LINK && step != BACKEND) {
             Button next = button(this, getString(R.string.onboarding_continue), true);
             next.setOnClickListener(v -> {
                 noAutoAdvance = false;
@@ -239,20 +243,12 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         LinearLayout c = column(this);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.setPaddingRelative(0, dp(this, 40), 0, 0);
-        FrameLayout tile = new FrameLayout(this);
-        tile.setBackgroundResource(R.drawable.ic_launcher_background);
-        tile.setClipToOutline(true);
-        tile.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, android.graphics.Outline o) {
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(OnboardingActivity.this, 24));
-            }
-        });
-        ImageView face = new ImageView(this);
-        face.setImageResource(R.drawable.neaux_mascot);
-        face.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        tile.addView(face, new FrameLayout.LayoutParams(dp(this, 64), dp(this, 64), Gravity.CENTER));
-        c.addView(tile, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 88)));
+        TextView tile = monoText(this, "+----------+\n|  NEAUX   |\n|  0x00    |\n|  CORE    |\n+----------+",
+                12, ACCENT_TEXT);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(outlined(this, CARD, 10, ACCENT, 1));
+        c.addView(tile, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         TextView t = title(this, getString(R.string.onboarding_welcome_title), 28);
         t.setGravity(Gravity.CENTER);
         t.setPaddingRelative(0, dp(this, 20), 0, dp(this, 6));
@@ -274,8 +270,417 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         time.setGravity(Gravity.CENTER);
         time.setPaddingRelative(0, dp(this, 20), 0, 0);
         body.addView(time, full());
-        primary(getString(R.string.onboarding_get_started), v -> go(BRAIN));
+        primary(getString(R.string.onboarding_get_started), v -> go(PERMISSIONS));
     }
+
+    // ------------------------------------------------------- permissions
+
+    /** Accessibility, overlay, notifications and battery: without these Neaux can't show or run anything. */
+    private static boolean corePermissions(Context c) {
+        boolean notify = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        return SetupState.accessibilityEnabled(c) && Settings.canDrawOverlays(c) && notify && SetupState.batteryOk(c);
+    }
+
+    private boolean granted(String permission) {
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean allFiles() {
+        return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
+    }
+
+    private boolean installApps() {
+        return getPackageManager().canRequestPackageInstalls();
+    }
+
+    private boolean usageAccess() {
+        AppOpsManager ops = getSystemService(AppOpsManager.class);
+        if (ops == null) return false;
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(),
+                getPackageName()) == AppOpsManager.MODE_ALLOWED;
+    }
+
+    private void permissions() {
+        boolean core = corePermissions(this);
+        header(R.drawable.ms_shield_person, "Permissions first",
+                "Neaux asks now, before it downloads anything. These are Android's own switches; Neaux never grants "
+                        + "special access to itself.", core);
+        note("CORE: accessibility, draw over other apps, notifications and battery. The rest are optional but make "
+                + "screen reading, voice, messages, files, updates and scheduled tasks work properly.");
+
+        permissionRow("Accessibility service", "Reads the screen, taps and types only when you ask.",
+                SetupState.accessibilityEnabled(this), () -> {
+                    accessTries++;
+                    openAccessibilitySettings(this);
+                });
+        permissionRow("Draw over other apps", "The floating Neaux bubble and live task view.",
+                Settings.canDrawOverlays(this), () -> startActivity(new Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        permissionRow("Notifications", "Task progress, replies and alerts.",
+                Build.VERSION.SDK_INT < 33 || granted(android.Manifest.permission.POST_NOTIFICATIONS),
+                () -> requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_PERMISSIONS));
+        permissionRow("Battery unrestricted", "Keeps long agent runs alive when the screen is off.",
+                SetupState.batteryOk(this), () -> startActivity(new Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
+        permissionRow("Notification access", "Notification rules and pausing media while Neaux reads aloud.",
+                NotificationWatcher.enabled(this), () -> startActivity(new Intent(
+                        Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        permissionRow("Usage access", "Lets scheduled tasks see which app is in front.",
+                usageAccess(), () -> startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
+        permissionRow("Install unknown apps", "Lets Neaux install its own updates and APKs an agent builds.",
+                installApps(), () -> startActivity(new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+        permissionRow("All files access", "Lets agents read and write shared storage when you ask.",
+                allFiles(), () -> startActivity(new Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        permissionRow("Exact alarms", "Runs scheduled tasks at the time you set.",
+                Build.VERSION.SDK_INT < 31 || Schedules.exact(this), () -> startActivity(new Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName()))));
+        permissionRow("Camera", "Only when a task needs a photo or video.",
+                granted(android.Manifest.permission.CAMERA),
+                () -> requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_PERMISSIONS));
+        permissionRow("Microphone", "Voice input and live voice.",
+                granted(android.Manifest.permission.RECORD_AUDIO),
+                () -> requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_PERMISSIONS));
+        permissionRow("Contacts", "Only when a task names someone.",
+                granted(android.Manifest.permission.READ_CONTACTS),
+                () -> requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, REQ_PERMISSIONS));
+        permissionRow("Calendar", "Only when a task reads or creates events.",
+                granted(android.Manifest.permission.READ_CALENDAR),
+                () -> requestPermissions(new String[]{android.Manifest.permission.READ_CALENDAR}, REQ_PERMISSIONS));
+        permissionRow("SMS", "Only when a task reads a verification code or message you ask about.",
+                granted(android.Manifest.permission.READ_SMS),
+                () -> requestPermissions(new String[]{android.Manifest.permission.READ_SMS}, REQ_PERMISSIONS));
+        permissionRow("Nearby devices", "Schedules that start when a Bluetooth device connects.",
+                Build.VERSION.SDK_INT < 31 || Events.bluetoothAllowed(this),
+                () -> requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, REQ_PERMISSIONS));
+        permissionRow("Location", "Schedules that start on a named Wi-Fi network.",
+                Events.locationAllowed(this), () -> requestPermissions(new String[]{
+                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_PERMISSIONS));
+
+        primary(core ? "CONTINUE TO BACKEND" : "OPEN FIRST MISSING PERMISSION", v -> {
+            if (corePermissions(this)) {
+                noAutoAdvance = false;
+                go(BACKEND);
+            } else {
+                openFirstMissing();
+            }
+        });
+        secondary("SKIP FOR NOW", v -> go(BACKEND));
+    }
+
+    private void permissionRow(String name, String detail, boolean granted, Runnable action) {
+        LinearLayout r = row(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPaddingRelative(dp(this, 12), dp(this, 9), dp(this, 8), dp(this, 9));
+        r.setBackground(outlined(this, CARD, 12, granted ? OK : OUTLINE, 1));
+        LinearLayout t = column(this);
+        t.addView(title(this, name, 14));
+        t.addView(single(monoText(this, detail, 10, MUTED)));
+        r.addView(t, weight1());
+        TextView state = monoText(this, granted ? "● ON" : "○ NEEDED", 9, granted ? OK : NeauxTheme.WARN);
+        state.setPaddingRelative(dp(this, 6), 0, dp(this, 6), 0);
+        r.addView(state);
+        if (!granted) {
+            Button b = outlinedButton(this, "ALLOW", ACCENT_TEXT);
+            b.setOnClickListener(v -> action.run());
+            r.addView(b, new LinearLayout.LayoutParams(dp(this, 82), dp(this, 38)));
+        }
+        LinearLayout.LayoutParams p = full();
+        p.topMargin = dp(this, 6);
+        body.addView(r, p);
+    }
+
+    private void openFirstMissing() {
+        if (!SetupState.accessibilityEnabled(this)) {
+            accessTries++;
+            openAccessibilitySettings(this);
+        } else if (!Settings.canDrawOverlays(this)) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } else if (Build.VERSION.SDK_INT >= 33
+                && !granted(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_PERMISSIONS);
+        } else if (!SetupState.batteryOk(this)) {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } else {
+            Toast.makeText(this, "Core permissions are on. Continuing.", Toast.LENGTH_SHORT).show();
+            go(BACKEND);
+        }
+    }
+
+    // ------------------------------------------------------------ backend
+
+    private void backend() {
+        boolean installed = Linux.installed(this);
+        header(R.drawable.ms_terminal, installed ? "Backend ready" : "Download the backend",
+                installed ? "Alpine Linux and the helper are in Neaux's private storage."
+                        : "Neaux runs its agents inside a small Linux system. Download it once, then the agents can "
+                        + "install and sign in.", installed);
+        note("This is the first real download. It is about 3 MB for Alpine, then agents add Node.js and their own "
+                + "packages. Keep Neaux open and use Wi-Fi if you can.");
+
+        long free = Storage.freeBytes(this);
+        TextView storage = monoText(this, "STORAGE // " + DeviceProfile.bytes(free) + " free", 11,
+                free < 300L << 20 ? NeauxTheme.WARN : MUTED);
+        LinearLayout.LayoutParams sp = full();
+        sp.topMargin = dp(this, 12);
+        body.addView(storage, sp);
+
+        if (installed) {
+            body.addView(monoText(this, "✔ /root/etc/alpine-release present", 11, OK), sp);
+            primary("CONTINUE TO LINKING", v -> {
+                noAutoAdvance = false;
+                go(LINK);
+            });
+            return;
+        }
+        if (backendBusy) {
+            LinearLayout spin = row(this);
+            spin.setGravity(Gravity.CENTER_VERTICAL);
+            spin.addView(spinner(this, 22));
+            TextView t = text(this, "Downloading and unpacking Alpine…", 14, TEXT);
+            t.setPaddingRelative(dp(this, 12), 0, 0, 0);
+            spin.addView(t, weight1());
+            body.addView(spin, sp);
+            return;
+        }
+        if (!backendError.isEmpty()) {
+            body.addView(monoText(this, "✖ " + backendError, 11, ERR), sp);
+        }
+        if (!backendStarted) startBackend();
+        primary(backendError.isEmpty() ? "START BACKEND DOWNLOAD" : "RETRY BACKEND DOWNLOAD", v -> {
+            backendStarted = false;
+            backendError = "";
+            startBackend();
+        });
+        secondary("BACK TO PERMISSIONS", v -> go(PERMISSIONS));
+    }
+
+    private void startBackend() {
+        if (backendBusy || Linux.installed(this)) return;
+        backendBusy = true;
+        backendStarted = true;
+        backendError = "";
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            String err = null;
+            try {
+                Linux.install(app);
+            } catch (Exception e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final String error = err;
+            runOnUiThread(() -> {
+                backendBusy = false;
+                backendError = error == null ? "" : error;
+                render();
+                if (error == null) checkAdvance();
+            });
+        }, "neaux-backend").start();
+        body.post(this::render);
+    }
+
+    // ------------------------------------------------------------- linking
+
+    private void link() {
+        header(R.drawable.ms_forum, "Link your accounts",
+                "Sign in once in the browser. Tokens stay in Android's encrypted storage; Neaux never puts them in "
+                        + "the Linux sandbox.", false);
+        note("GitHub is needed for code and gists. Hugging Face unlocks gated GGUF models. OpenHands, OpenCode and "
+                + "Antigravity are optional agent brains. You can change all of this later in Settings.");
+
+        githubCard();
+        serviceCard("HUGGING FACE", NeauxLinks.hasHf(this) ? "● TOKEN SAVED" : "○ NOT LINKED",
+                "Search and download GGUF models, including gated repositories.", NeauxLinks.hasHf(this),
+                "OPEN TOKEN PAGE", () -> NeauxLinks.open(this, NeauxLinks.HF_TOKENS_PAGE),
+                "PASTE TOKEN", () -> tokenSheet(true));
+        serviceCard("OPENHANDS", NeauxLinks.hasOpenHands(this) ? "● API KEY SAVED" : "○ NOT LINKED",
+                "OpenHands Cloud API key for remote agent conversations.", NeauxLinks.hasOpenHands(this),
+                "OPEN API KEYS", () -> NeauxLinks.open(this, NeauxLinks.OPENHANDS_KEYS_PAGE),
+                "PASTE API KEY", () -> tokenSheet(false));
+        agentCard("opencode");
+        agentCard("agy");
+
+        primary("CONTINUE TO AGENT", v -> {
+            noAutoAdvance = false;
+            go(BRAIN);
+        });
+        secondary("SKIP LINKS FOR NOW", v -> go(BRAIN));
+    }
+
+    private void githubCard() {
+        LinearLayout c = column(this);
+        c.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
+        c.setBackground(outlined(this, CARD, 12, GitHub.login != null && !GitHub.login.isEmpty() ? OK : OUTLINE, 1));
+        LinearLayout head = row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(title(this, "GITHUB", 14), weight1());
+        String status = GitHub.login == null ? "○ CHECKING"
+                : GitHub.login.isEmpty() ? "○ NOT LINKED" : "● @" + GitHub.login;
+        head.addView(monoText(this, status, 10, GitHub.login != null && !GitHub.login.isEmpty() ? OK : NeauxTheme.WARN));
+        c.addView(head, full());
+        c.addView(single(monoText(this, "Git clone, push and pull requests from the Linux sandbox.",
+                10, MUTED)));
+        if (GitHub.step == GitHub.Step.WAITING) {
+            TextView code = monoText(this, GitHub.code, 28, ACCENT_TEXT);
+            code.setGravity(Gravity.CENTER);
+            code.setTextIsSelectable(true);
+            c.addView(code, full());
+            Button open = outlinedButton(this, "OPEN GITHUB + COPY CODE", ACCENT_TEXT);
+            open.setOnClickListener(v -> openGitHub());
+            c.addView(open, full());
+        } else if (GitHub.step == GitHub.Step.INSTALLING || GitHub.step == GitHub.Step.FINISHING) {
+            LinearLayout spin = row(this);
+            spin.addView(spinner(this, 20));
+            TextView t = text(this, GitHub.step == GitHub.Step.INSTALLING
+                    ? "Installing git and GitHub CLI…" : "Finishing sign-in…", 13, TEXT);
+            t.setPaddingRelative(dp(this, 10), 0, 0, 0);
+            spin.addView(t, weight1());
+            c.addView(spin, full());
+        } else if (GitHub.login == null || GitHub.login.isEmpty()) {
+            Button b = outlinedButton(this, "LINK GITHUB IN BROWSER", ACCENT_TEXT);
+            b.setOnClickListener(v -> {
+                if (!Linux.installed(this)) {
+                    Toast.makeText(this, "Download the backend first.", Toast.LENGTH_SHORT).show();
+                    go(BACKEND);
+                    return;
+                }
+                GitHub.signIn(this);
+                render();
+            });
+            c.addView(b, full());
+        } else {
+            Button b = outlinedButton(this, "OPEN GITHUB SETTINGS", MUTED);
+            b.setOnClickListener(v -> startActivity(new Intent(this, GitHubActivity.class)));
+            c.addView(b, full());
+        }
+        if (GitHub.step == GitHub.Step.ERROR) {
+            c.addView(monoText(this, "✖ " + GitHub.error, 10, ERR));
+        }
+        LinearLayout.LayoutParams p = full();
+        p.topMargin = dp(this, 10);
+        body.addView(c, p);
+    }
+
+    private void serviceCard(String name, String status, String detail, boolean linked,
+                             String openLabel, Runnable open, String pasteLabel, Runnable paste) {
+        LinearLayout c = column(this);
+        c.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
+        c.setBackground(outlined(this, CARD, 12, linked ? OK : OUTLINE, 1));
+        LinearLayout head = row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(title(this, name, 14), weight1());
+        head.addView(monoText(this, status, 10, linked ? OK : NeauxTheme.WARN));
+        c.addView(head, full());
+        c.addView(single(monoText(this, detail, 10, MUTED)));
+        LinearLayout actions = row(this);
+        Button o = outlinedButton(this, openLabel, ACCENT_TEXT);
+        o.setOnClickListener(v -> open.run());
+        actions.addView(o, new LinearLayout.LayoutParams(0, dp(this, 40), 1));
+        Button p = outlinedButton(this, pasteLabel, linked ? MUTED : ACCENT_TEXT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(this, 40), 1);
+        lp.setMarginStart(dp(this, 6));
+        p.setOnClickListener(v -> paste.run());
+        actions.addView(p, lp);
+        c.addView(actions, full());
+        LinearLayout.LayoutParams outer = full();
+        outer.topMargin = dp(this, 10);
+        body.addView(c, outer);
+    }
+
+    private void agentCard(String agent) {
+        Account a = Account.of(agent);
+        boolean ready = a.ready();
+        String name = a.name();
+        String detail = agent.equals("opencode")
+                ? "Free models, no account required. Connects providers in its own screen."
+                : "Google account and optional AI Pro/Ultra plan.";
+        LinearLayout c = column(this);
+        c.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
+        c.setBackground(outlined(this, CARD, 12, ready ? OK : OUTLINE, 1));
+        LinearLayout head = row(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(title(this, name.toUpperCase(), 14), weight1());
+        head.addView(monoText(this, ready ? "● READY" : "○ " + a.step.name().replace('_', ' '), 9,
+                ready ? OK : MUTED));
+        c.addView(head, full());
+        c.addView(single(monoText(this, detail, 10, MUTED)));
+        Button b = outlinedButton(this, ready ? "OPEN " + name.toUpperCase() : "INSTALL / SIGN IN",
+                ready ? MUTED : ACCENT_TEXT);
+        b.setOnClickListener(v -> startActivity(new Intent(this, SignInActivity.class).putExtra("agent", agent)));
+        c.addView(b, full());
+        LinearLayout.LayoutParams outer = full();
+        outer.topMargin = dp(this, 10);
+        body.addView(c, outer);
+    }
+
+    private void openGitHub() {
+        try {
+            ClipboardManager cm = getSystemService(ClipboardManager.class);
+            cm.setPrimaryClip(ClipData.newPlainText("GitHub code", GitHub.code));
+            Toast.makeText(this, "Code copied. Paste it on GitHub's page.", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+        }
+        openUrl("https://github.com/login/device");
+    }
+
+    private void tokenSheet(boolean huggingFace) {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setHint(huggingFace ? "hf_…" : "OpenHands API key");
+        field.setTextColor(TEXT);
+        field.setHintTextColor(MUTED);
+        field.setTypeface(android.graphics.Typeface.MONOSPACE);
+        field.setPaddingRelative(dp(this, 12), dp(this, 10), dp(this, 12), dp(this, 10));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(huggingFace ? "Hugging Face token" : "OpenHands API key")
+                .setMessage(huggingFace
+                        ? "Create a read token on Hugging Face, copy it, and paste it here. It is stored encrypted on this phone."
+                        : "Create an API key in OpenHands Cloud, copy it, and paste it here. It is stored encrypted on this phone.")
+                .setView(field)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("VERIFY + SAVE", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String token = field.getText().toString().trim();
+            if (token.isEmpty()) {
+                field.setError("Paste a token");
+                return;
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            final Context app = getApplicationContext();
+            new Thread(() -> {
+                String who = null, err = null;
+                try {
+                    if (huggingFace) NeauxLinks.saveHf(app, token);
+                    else NeauxLinks.saveOpenHands(app, token);
+                    who = huggingFace ? NeauxLinks.verifyHf(token) : NeauxLinks.verifyOpenHands(token);
+                } catch (Exception e) {
+                    err = String.valueOf(e.getMessage());
+                }
+                final String name = who, error = err;
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    if (error != null) {
+                        Toast.makeText(this, "Saved, but verification failed: " + error, Toast.LENGTH_LONG).show();
+                        render();
+                    } else {
+                        Toast.makeText(this, (huggingFace ? "Hugging Face" : "OpenHands") + " linked"
+                                + (name == null || name.isEmpty() ? "" : " as " + name), Toast.LENGTH_LONG).show();
+                        render();
+                    }
+                });
+            }, "neaux-link").start();
+        }));
+        dialog.show();
+    }
+
+
+
 
     private void brain() {
         header(R.drawable.ms_forum, getString(R.string.onboarding_brain_title), getString(R.string.onboarding_brain_text), false);
@@ -377,7 +782,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             p.topMargin = dp(this, 10);
             body.addView(r, p);
         }
-        primary(getString(R.string.onboarding_continue), v -> go(ACCESS));
+        primary(getString(R.string.onboarding_continue), v -> go(AGENTS));
     }
 
     private void agents(boolean ok) {

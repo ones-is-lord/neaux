@@ -196,9 +196,17 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         h.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true));
         h.setPaddingRelative(dp(this, 7), dp(this, 4), dp(this, 7), dp(this, 4));
 
+        LinearLayout brand = column(this);
+        brand.setGravity(Gravity.TOP);
+        TextView os = NeauxTheme.mono(this, "NEAUX-OS v" + BuildInfo.VERSION + "  //  ASCII TERMINAL", 7,
+                NeauxTheme.MUTED);
+        os.setLetterSpacing(0.12f);
+        brand.addView(os, full());
         NeauxWordmarkView word = new NeauxWordmarkView(this);
         word.setWord("NEAUX");
-        h.addView(word, new LinearLayout.LayoutParams(0, dp(this, isTablet() ? 86 : 68), 1.45f));
+        brand.addView(word, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(this, isTablet() ? 104 : 82)));
+        h.addView(brand, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.62f));
 
         LinearLayout right = column(this);
         right.setGravity(Gravity.CENTER_VERTICAL);
@@ -393,7 +401,8 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
             return;
         }
         if (!grid()) {
-            addHero(content, 148);
+            addHero(content, 196);
+            content.addView(asciiBlock("REGISTERS // 0x00", 132), gap(6));
             addPhone("assistant");
             addPhone("terminal");
             addPhone("mcp");
@@ -408,10 +417,12 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         main.setGravity(Gravity.TOP);
         LinearLayout left = column(this);
         LinearLayout right = column(this);
-        addHero(left, 220);
+        addHero(left, 268);
+        left.addView(asciiBlock("PACKET TRACE", 146), gap(6));
         addColumn(left, "terminal");
         addColumn(left, "monitor");
         addColumn(right, "assistant");
+        right.addView(asciiBlock("THREAD DUMP", 120), gap(6));
         addColumn(right, "mcp");
         addColumn(right, "log");
         main.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.08f));
@@ -426,6 +437,42 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     private void addHero(LinearLayout column, int height) {
         NeauxHeroView hero = new NeauxHeroView(this);
         column.addView(hero, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, height)));
+    }
+
+    private View asciiBlock(String title, int height) {
+        LinearLayout c = column(this);
+        c.setMinimumHeight(dp(this, height));
+        c.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.LINE, false));
+        LinearLayout bar = row(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPaddingRelative(dp(this, 8), dp(this, 4), dp(this, 6), dp(this, 4));
+        bar.setBackgroundColor(NeauxTheme.SURFACE2);
+        bar.addView(NeauxTheme.label(this, "> " + title, 9, NeauxTheme.PRIMARY), weight1());
+        bar.addView(NeauxTheme.mono(this, "////", 7, NeauxTheme.PRIMARY_DIM));
+        c.addView(bar);
+        TextView dump = NeauxTheme.mono(this, asciiDump(title), 8, NeauxTheme.TEXT2);
+        dump.setLineSpacing(0, 1.05f);
+        dump.setPaddingRelative(dp(this, 8), dp(this, 5), dp(this, 8), dp(this, 6));
+        c.addView(dump);
+        return c;
+    }
+
+    private String asciiDump(String title) {
+        int seed = title.hashCode();
+        String[] glyphs = {"#", "%", "|", "+", "-", "=", "/", "\\", "<", ">"};
+        StringBuilder b = new StringBuilder();
+        b.append("+-- ").append(title).append(" --").append("------------------").append("+\n");
+        for (int i = 0; i < 5; i++) {
+            seed = seed * 1103515245 + 12345;
+            int a = Math.abs(seed);
+            b.append(String.format(Locale.ROOT, "%08x  %s%s%s  %02x %02x  %s\n",
+                    a, glyphs[a % glyphs.length], glyphs[(a >> 3) % glyphs.length],
+                    glyphs[(a >> 6) % glyphs.length], (a >> 8) & 0xff, (a >> 16) & 0xff,
+                    (a & 1) == 0 ? "OK" : "WAIT"));
+        }
+        b.append("+-- sys/neaux/").append(title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-"))
+                .append(" --+");
+        return b.toString();
     }
 
     private void addColumn(LinearLayout column, String id) {

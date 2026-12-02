@@ -29,7 +29,7 @@ This workspace has no Android Studio and no `/dev/kvm`, so the verified path is 
 ```
 
 It runs `aapt2`, `javac`, `d8`, `apksigner` and `zipalign` directly and writes `build/neaux-debug.apk`
-(package `app.neaux.assistant`, version `0.1.1`, versionCode `2`). The debug APK is signed with the local debug key
+(package `app.neaux.assistant`, version `0.2.0`, versionCode `3`). The debug APK is signed with the local debug key
 (`CN=Neaux`).
 
 Record new build and test results in `STATUS.md`.

@@ -176,8 +176,8 @@ final class OnPhonePanel {
     /** Before a download: enough room, and a word first when it would go over mobile data. */
     private void start(OnPhone.Model m) {
         long need = m.size + (OnPhone.engineReady(a) ? 0 : 300L * 1024 * 1024);
-        long free = Linux.root(a).getUsableSpace();
-        if (free < need + 500L * 1024 * 1024) {
+        long free = Storage.freeBytes(a);
+        if (free < need + 256L * 1024 * 1024) {
             android.widget.Toast.makeText(a, a.getString(R.string.onphone_no_space, Formatter.formatShortFileSize(a, need),
                     Formatter.formatShortFileSize(a, free)), android.widget.Toast.LENGTH_LONG).show();
             return;

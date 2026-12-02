@@ -39,7 +39,7 @@ public final class NeauxWordmarkView extends View {
         scan.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 1)));
         outline.set(text);
         outline.setStyle(Paint.Style.STROKE);
-        outline.setStrokeWidth(Math.max(1.5f, NeauxTheme.dp(c, 1.4f)));
+        outline.setStrokeWidth(Math.max(2.2f, NeauxTheme.dp(c, 2.4f)));
         outline.setColor(NeauxTheme.PRIMARY);
         hazard.setColor(NeauxTheme.PRIMARY);
         hazard.setStyle(Paint.Style.STROKE);
@@ -54,7 +54,7 @@ public final class NeauxWordmarkView extends View {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int w = MeasureSpec.getSize(widthSpec);
-        int h = (int) (NeauxTheme.dp(getContext(), 64) + getPaddingTop() + getPaddingBottom());
+        int h = (int) (NeauxTheme.dp(getContext(), 96) + getPaddingTop() + getPaddingBottom());
         if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) h = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(w, h);
     }
@@ -63,21 +63,24 @@ public final class NeauxWordmarkView extends View {
     protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float size = Math.min(h * 0.76f, w / 5.9f);
+        float size = h * 0.90f;
+        String glyphs = spaced(word);
+        text.setTextSize(size);
+        float measured = text.measureText(glyphs);
+        if (measured > w * 0.94f) size *= (w * 0.94f) / measured;
         text.setTextSize(size);
         glow.setTextSize(size);
         slice.setTextSize(size);
         outline.setTextSize(size);
-        float baseline = h * 0.74f;
+        float baseline = h * 0.80f;
         float cx = w / 2f;
-        String glyphs = spaced(word);
 
         canvas.drawText(glyphs, cx, baseline, glow);
         text.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 220));
         canvas.drawText(glyphs, cx, baseline, text);
 
         // The reference wordmark is sliced: each horizontal band is offset a little, with a second cyan ghost.
-        int bands = 13;
+        int bands = 17;
         float top = baseline - size * 0.90f;
         float bandH = size * 0.90f / bands;
         for (int i = 0; i < bands; i++) {

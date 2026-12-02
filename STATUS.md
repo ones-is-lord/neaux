@@ -7,7 +7,7 @@ Updated: 2026-12-02
 | Item | Value |
 |---|---|
 | Package | `app.neaux.assistant` |
-| Version | `0.1.1` (`versionCode 2`) |
+| Version | `0.2.0` (`versionCode 3`) |
 | Launcher | `NeauxWorkstationActivity` |
 | APK | `build/neaux-debug.apk` (about 5.3 MB) |
 | Build command | `./tools/build-desktop.sh github` |
@@ -23,19 +23,19 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - `SkillManifest` / `SkillValidator` accept a valid skill and reject a bad version, path traversal and disallowed file type; dangerous command patterns raise warnings.
 - `PromptRecord` / `PromptProfile` JSON round-trip preserves ids, layers, text, triggers, skills, parent and builtin state.
 - APK signature verification and `zipalign -c 4` pass.
-- `./gradlew :app:lintGithubDebug` passes with 0 errors (384 warnings, mostly hard-coded strings and unused upstream resources).
+- `./gradlew :app:lintGithubDebug` passes with 0 errors (404 warnings, mostly hard-coded strings and unused upstream resources).
 - `javac --release 8 -Xlint:all` reports 0 errors and no non-deprecation warnings; the remaining 54 warnings are
   deprecated Android APIs used by the upstream Buddy code.
 
 ## UI Design Implementation V2
 
-- Reference palette and branding: background `#020402`, primary green `#00FF32`, green glitch accent, `NeauxWordmarkView` distressed/sliced wordmark, mascot artwork and adaptive launcher icon.
+- Reference palette and branding: background `#020402`, primary green `#00FF32`, green glitch accent, larger/bolder `NeauxWordmarkView` distressed/sliced wordmark and adaptive launcher icon. The mascot/character has been removed from the workstation and replaced with a generated ASCII core panel plus ASCII register/packet/thread filler panels.
 - `NeauxFrameDrawable`: chamfered double-stroke panels, hazard tabs, corner ticks, scanlines and optional glow.
 - `NeauxGridDrawable`: grid, scanlines and deterministic damaged-data flecks behind every screen.
-- Workstation: reference-style header with large distressed wordmark, `AN AGENT FOR ANDROID / WITH ALL THE POWER OF THE ONE!` tagline, network/battery/clock cluster and segmented SYS/TOOLS/MCP/VIEW/HELP navigation. Icon rail: Home, Assistant, Terminal, Tools, MCP, Device, Settings. Tablet/wide layout uses the reference columns: hooded-figure city hero, terminal and sparkline system monitor on the left; assistant, MCP and activity log on the right. Phone layout stacks the same panels under a compact hero. Panels are minimisable; coding agents and the dot-matrix network map remain available below the main grid.
-- Model library: live Hugging Face GGUF search, device-aware quant recommendation, verified download through llama.cpp, on-device model list and engine controls.
+- Workstation: reference-style header with large distressed wordmark, `AN AGENT FOR ANDROID / WITH ALL THE POWER OF THE ONE!` tagline, network/battery/clock cluster and segmented SYS/TOOLS/MCP/VIEW/HELP navigation. Icon rail: Home, Assistant, Terminal, Tools, MCP, Device, Settings. Tablet/wide layout uses the reference columns: ASCII core hero, terminal and sparkline system monitor on the left; assistant, MCP, activity log and ASCII filler panels on the right. Phone layout stacks the same panels under a compact ASCII hero. Panels are minimisable; coding agents and the dot-matrix network map remain available below the main grid.
+- Model library: live Hugging Face GGUF search, optional token for gated repos, device-aware quant recommendation, direct Android download with resume + SHA-256 verification, on-device model list and engine controls.
 - Diagnostics: self-check with safe repairs for Linux, engine, models, providers, backend, GitHub, MCP, accessibility, overlay, storage, memory and network.
-- Setup and onboarding: Matrix grid backdrop, mascot welcome, NEAUX wordmark on the Settings menu.
+- Setup and onboarding: permissions-first wizard (15 Android permissions/switches), backend download, browser account linking (GitHub device flow, Hugging Face token, OpenHands API key, OpenCode, Antigravity), then agent choice, background, safety and first run. Matrix grid backdrop and NEAUX wordmark on the Settings menu.
 - Default theme: black surface and Matrix accent `#00FF32`.
 
 ## Implemented in this pass
@@ -55,6 +55,15 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - Data: model and skill deletion removes the index entry by id; zip skill imports keep their assets.
 - Branding: launcher icon generated from `ui-references/reference-3-*.jpg`, 512 px asset at `assets/brand/neaux-icon-512.png`.
 - Permissions for DGAF readiness: camera, contacts, SMS, all-files access and overlay.
+
+## 0.2.0 fixes
+
+- False "no available storage" fixed: free-space checks now use the app's existing files directory instead of a not-yet-created Linux root.
+- Model downloads now run directly in Android with Range resume, Hugging Face bearer-token support and SHA-256 verification; they no longer depend on `onphone-get` inside Alpine.
+- First-run permissions are requested before any download, and the wizard requires accessibility, overlay, notifications and unrestricted battery before continuing.
+- The backend download is a visible wizard step with storage preflight, progress and retry.
+- GitHub, Hugging Face, OpenHands, OpenCode and Antigravity can all be linked from the wizard; Hugging Face and OpenHands tokens are stored in Android Keystore-backed `Secrets`.
+- Workstation character art removed; ASCII core/register/packet/thread panels fill the space. NEAUX header is larger and heavier.
 
 ## Not verified
 

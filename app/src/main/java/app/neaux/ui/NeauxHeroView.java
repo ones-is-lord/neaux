@@ -3,62 +3,66 @@ package app.neaux.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RadialGradient;
-import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.view.View;
 
-/** A stylised hooded Neaux figure in a neon city, used as the workstation hero art. */
+import java.util.Locale;
+import java.util.Random;
+
+/**
+ * The workstation's ASCII core panel: terminal frames, hex dumps and block-letter NEAUX. No mascot, no photograph:
+ * the negative space is filled with generated machine text, like the reference plates.
+ */
 public final class NeauxHeroView extends View {
-    private final Paint city = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cityLine = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint window = new Paint();
-    private final Paint haze = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cloak = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint face = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint eye = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint eyeGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final String[] NEAUX = {
+            " _   _ _____ _   _ _   _",
+            "| \\ | | ____| | | | | | |",
+            "|  \\| |  _| | | | | | | |",
+            "| |\\  | |___| |_| | |_| |",
+            "|_| \\_|_____|\\___/ \\___/",
+    };
+    private static final String[] LOG = {
+            "> boot neaux-core ........ OK",
+            "> mount /dev/neural0 ..... OK",
+            "> link github ............ WAIT",
+            "> link huggingface ....... WAIT",
+            "> model bus .............. IDLE",
+            "> mcp registry ........... 0x04",
+            "> permission matrix ...... 15/15",
+            "> sandbox /root .......... RW",
+            "> telemetry .............. LIVE",
+            "> agent socket ........... OPEN",
+    };
+    private static final String[] HEX = {
+            "00 4e 45 41 55 58 00 01", "02 0f a3 7c 11 9e 4d 00", "ff 00 32 7f 00 32 ff 01",
+            "4e 45 41 55 58 2f 4f 53", "c0 de 00 32 13 37 be ef", "7f 45 4c 46 02 01 01 00",
+    };
+
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint scan = new Paint();
-    private final Paint glitch = new Paint();
-    private final Paint emblem = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path cloakPath = new Path();
-    private final Path hoodPath = new Path();
-    private final Path innerHood = new Path();
-    private final Path leftEye = new Path();
-    private final Path rightEye = new Path();
 
     public NeauxHeroView(Context c) {
         super(c);
         setLayerType(LAYER_TYPE_SOFTWARE, null);
-        city.setColor(0xFF031007);
-        cityLine.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 55));
-        cityLine.setStyle(Paint.Style.STROKE);
-        cityLine.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 0.7f)));
-        window.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 95));
-        haze.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 55));
-        cloak.setColor(0xFF040A05);
-        edge.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 150));
-        edge.setStyle(Paint.Style.STROKE);
-        edge.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 1.2f)));
-        face.setColor(0xFF000000);
-        eye.setColor(NeauxTheme.PRIMARY);
-        eyeGlow.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 150));
-        eyeGlow.setMaskFilter(new android.graphics.BlurMaskFilter(NeauxTheme.dp(c, 8), android.graphics.BlurMaskFilter.Blur.NORMAL));
+        Typeface mono = Typeface.MONOSPACE;
+        text.setTypeface(mono);
+        text.setColor(NeauxTheme.PRIMARY);
+        dim.setTypeface(mono);
+        dim.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 125));
+        line.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 80));
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 0.8f)));
         scan.setColor(NeauxTheme.alpha(NeauxTheme.BG, 90));
-        scan.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 0.6f)));
-        glitch.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 34));
-        emblem.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 115));
-        emblem.setTextSize(NeauxTheme.dp(c, 34));
-        emblem.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD));
-        emblem.setTextAlign(Paint.Align.CENTER);
+        scan.setStrokeWidth(Math.max(1f, NeauxTheme.dp(c, 0.7f)));
     }
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int w = MeasureSpec.getSize(widthSpec);
         int h = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
-                ? MeasureSpec.getSize(heightSpec) : NeauxTheme.dp(getContext(), 180);
+                ? MeasureSpec.getSize(heightSpec) : NeauxTheme.dp(getContext(), 200);
         setMeasuredDimension(w, h);
     }
 
@@ -67,88 +71,85 @@ public final class NeauxHeroView extends View {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
         canvas.drawColor(NeauxTheme.BG);
-        drawCity(canvas, w, h);
+        float pad = NeauxTheme.dp(getContext(), 8);
+        drawFrame(canvas, pad, pad, w - pad, h - pad);
 
-        haze.setShader(new RadialGradient(w * 0.52f, h * 0.52f, h * 0.62f,
-                new int[]{NeauxTheme.alpha(NeauxTheme.PRIMARY, 45), 0x0000FF32}, null, Shader.TileMode.CLAMP));
-        canvas.drawCircle(w * 0.52f, h * 0.52f, h * 0.62f, haze);
+        float small = Math.max(NeauxTheme.dp(getContext(), 6.5f), Math.min(NeauxTheme.dp(getContext(), 9),
+                h / 26f));
+        text.setTextSize(small);
+        dim.setTextSize(small);
+        float left = pad + NeauxTheme.dp(getContext(), 6);
+        float top = pad + NeauxTheme.dp(getContext(), 13);
+        float lh = small * 1.28f;
 
-        cloakPath.reset();
-        cloakPath.moveTo(w * 0.03f, h);
-        cloakPath.cubicTo(w * 0.08f, h * 0.72f, w * 0.27f, h * 0.60f, w * 0.36f, h * 0.55f);
-        cloakPath.lineTo(w * 0.64f, h * 0.55f);
-        cloakPath.cubicTo(w * 0.75f, h * 0.61f, w * 0.92f, h * 0.74f, w * 0.97f, h);
-        cloakPath.close();
-        canvas.drawPath(cloakPath, cloak);
-        canvas.drawPath(cloakPath, edge);
+        canvas.drawText("+--[ NEAUX // ASCII CORE ]", left, top, text);
+        canvas.drawText("--[ 0x4E454155 ]--", w - pad - NeauxTheme.dp(getContext(), 78), top, dim);
 
-        hoodPath.reset();
-        hoodPath.moveTo(w * 0.50f, h * 0.04f);
-        hoodPath.cubicTo(w * 0.29f, h * 0.07f, w * 0.19f, h * 0.25f, w * 0.21f, h * 0.45f);
-        hoodPath.cubicTo(w * 0.23f, h * 0.55f, w * 0.32f, h * 0.61f, w * 0.39f, h * 0.62f);
-        hoodPath.lineTo(w * 0.61f, h * 0.62f);
-        hoodPath.cubicTo(w * 0.69f, h * 0.61f, w * 0.78f, h * 0.55f, w * 0.80f, h * 0.45f);
-        hoodPath.cubicTo(w * 0.82f, h * 0.25f, w * 0.71f, h * 0.07f, w * 0.50f, h * 0.04f);
-        hoodPath.close();
-        canvas.drawPath(hoodPath, cloak);
-        canvas.drawPath(hoodPath, edge);
+        // Block-letter NEAUX along the bottom; the log and telemetry share the space above it.
+        float artSize = Math.min(h * 0.11f, w / 14.5f);
+        float artH = artSize * 5f * 1.02f;
+        float artTop = h - pad - artH;
+        int logLines = Math.max(2, (int) ((artTop - top - lh) / lh));
+        float y = top + lh;
+        for (int i = 0; i < Math.min(logLines, LOG.length); i++, y += lh) {
+            canvas.drawText(LOG[i], left, y, i == 2 || i == 3 ? dim : text);
+        }
 
-        innerHood.reset();
-        innerHood.moveTo(w * 0.50f, h * 0.14f);
-        innerHood.cubicTo(w * 0.36f, h * 0.16f, w * 0.29f, h * 0.29f, w * 0.30f, h * 0.45f);
-        innerHood.cubicTo(w * 0.31f, h * 0.53f, w * 0.39f, h * 0.58f, w * 0.50f, h * 0.59f);
-        innerHood.cubicTo(w * 0.61f, h * 0.58f, w * 0.69f, h * 0.53f, w * 0.70f, h * 0.45f);
-        innerHood.cubicTo(w * 0.71f, h * 0.29f, w * 0.64f, h * 0.16f, w * 0.50f, h * 0.14f);
-        innerHood.close();
-        canvas.drawPath(innerHood, face);
+        if (artSize > NeauxTheme.dp(getContext(), 4)) {
+            Paint art = text;
+            art.setTextSize(artSize);
+            float artW = art.measureText(NEAUX[0]);
+            float ax = Math.max(left, (w - artW) / 2f);
+            float ay = artTop + artSize;
+            for (String row : NEAUX) {
+                canvas.drawText(row, ax, ay, art);
+                ay += artSize * 1.02f;
+            }
+            art.setTextSize(small);
+        }
 
-        leftEye.reset();
-        leftEye.moveTo(w * 0.37f, h * 0.37f);
-        leftEye.lineTo(w * 0.47f, h * 0.40f);
-        leftEye.lineTo(w * 0.45f, h * 0.45f);
-        leftEye.lineTo(w * 0.36f, h * 0.41f);
-        leftEye.close();
-        rightEye.reset();
-        rightEye.moveTo(w * 0.63f, h * 0.37f);
-        rightEye.lineTo(w * 0.53f, h * 0.40f);
-        rightEye.lineTo(w * 0.55f, h * 0.45f);
-        rightEye.lineTo(w * 0.64f, h * 0.41f);
-        rightEye.close();
-        canvas.drawPath(leftEye, eyeGlow);
-        canvas.drawPath(rightEye, eyeGlow);
-        canvas.drawPath(leftEye, eye);
-        canvas.drawPath(rightEye, eye);
-
-        canvas.drawText("N", w * 0.32f, h * 0.83f, emblem);
-        drawTexture(canvas, w, h);
-    }
-
-    private void drawCity(Canvas canvas, int w, int h) {
-        int blocks = 17;
-        float bw = w / (float) blocks;
-        for (int i = 0; i < blocks; i++) {
-            float x = i * bw;
-            float bh = h * (0.18f + ((i * 29) % 58) / 100f);
-            float top = h - bh;
-            canvas.drawRect(x, top, x + bw + 1, h, city);
-            canvas.drawLine(x, top, x + bw, top, cityLine);
-            for (int yy = (int) top + 6; yy < h - 3; yy += 9) {
-                for (int xx = (int) x + 4; xx < x + bw - 3; xx += 8) {
-                    if (((xx + yy + i) % 4) == 0) canvas.drawRect(xx, yy, xx + 2, yy + 2, window);
-                }
+        // Right-hand telemetry column.
+        float rx = w * 0.66f;
+        float ry = top + lh;
+        canvas.drawText("[ TELEMETRY ]", rx, ry, text);
+        ry += lh;
+        for (int i = 0; i < 6 && ry < artTop - lh; i++, ry += lh) {
+            canvas.drawText(HEX[i], rx, ry, dim);
+        }
+        if (ry < artTop - lh) {
+            canvas.drawText("[ QUEUE ]", rx, ry, text);
+            ry += lh;
+            for (int i = 0; i < 3 && ry < artTop - lh; i++, ry += lh) {
+                canvas.drawText(String.format(Locale.ROOT, "job-%02d  %s", i + 1,
+                        i == 0 ? "RUN" : "WAIT"), rx, ry, i == 0 ? text : dim);
             }
         }
+
+        // Hex rain in the gutter, deterministic so it doesn't flicker while scrolling.
+        Random r = new Random(0x00ff32 + w * 31L + h);
+        for (int i = 0; i < 28; i++) {
+            float gx = pad + r.nextInt(Math.max(1, (int) (w - pad * 2)));
+            float gy = pad + r.nextInt(Math.max(1, (int) (h - pad * 2)));
+            canvas.drawText(Integer.toHexString(r.nextInt(0xffff)), gx, gy, dim);
+        }
+        for (float sy = 0; sy < h; sy += NeauxTheme.dp(getContext(), 3)) {
+            canvas.drawLine(0, sy, w, sy, scan);
+        }
     }
 
-    private void drawTexture(Canvas canvas, int w, int h) {
-        for (int y = 0; y < h; y += NeauxTheme.dp(getContext(), 3)) {
-            canvas.drawLine(0, y, w, y, scan);
-        }
-        for (int i = 0; i < 9; i++) {
-            int y = (int) (h * (0.08f + i * 0.105f));
-            int x = (int) (w * (0.04f + ((i * 17) % 40) / 100f));
-            int len = (int) (w * (0.10f + ((i * 13) % 20) / 100f));
-            canvas.drawRect(x, y, Math.min(w, x + len), y + Math.max(1, NeauxTheme.dp(getContext(), 1)), glitch);
+    private void drawFrame(Canvas canvas, float l, float t, float r, float b) {
+        canvas.drawRect(l, t, r, b, line);
+        float c = NeauxTheme.dp(getContext(), 10);
+        canvas.drawLine(l, t, l + c, t, text);
+        canvas.drawLine(l, t, l, t + c, text);
+        canvas.drawLine(r, b, r - c, b, text);
+        canvas.drawLine(r, b, r, b - c, text);
+        canvas.drawLine(r, t, r - c, t, dim);
+        canvas.drawLine(l, b, l + c, b, dim);
+        for (int i = 0; i < 5; i++) {
+            float x = r - NeauxTheme.dp(getContext(), 10) - i * NeauxTheme.dp(getContext(), 5);
+            canvas.drawLine(x, t + NeauxTheme.dp(getContext(), 3), x + NeauxTheme.dp(getContext(), 3),
+                    t + NeauxTheme.dp(getContext(), 7), dim);
         }
     }
 }

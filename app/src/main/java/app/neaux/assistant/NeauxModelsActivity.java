@@ -61,6 +61,15 @@ public class NeauxModelsActivity extends Screen {
         TextView t = NeauxTheme.label(this, "MODEL LIBRARY", 16, NeauxTheme.PRIMARY);
         t.setPaddingRelative(dp(this, 12), 0, 0, 0);
         top.addView(t, weight1());
+        Button live = outlinedButton(this, "HUGGING FACE", NeauxTheme.SECONDARY);
+        live.setOnClickListener(v -> startActivity(new Intent(this, NeauxModelLibraryActivity.class)));
+        top.addView(live);
+        Button diag = outlinedButton(this, "DIAG", NeauxTheme.PRIMARY);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dlp.setMarginStart(dp(this, 4));
+        diag.setOnClickListener(v -> startActivity(new Intent(this, NeauxDiagnosticsActivity.class)));
+        top.addView(diag, dlp);
         return top;
     }
 

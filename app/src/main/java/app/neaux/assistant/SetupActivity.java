@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,6 +14,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -21,6 +24,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import app.neaux.ui.NeauxTheme;
+import app.neaux.ui.NeauxWordmarkView;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,7 +55,7 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
 
     private void build() {
         LinearLayout root = column(this);
-        root.setBackgroundColor(BG);
+        root.setBackground(NeauxTheme.grid(this));
         root.setFitsSystemWindows(true);
         if (page != null) { // a page: Back and its name on top, no tabs below
             LinearLayout top = row(this);
@@ -63,6 +69,17 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
             t.setPaddingRelative(dp(this, 6), 0, 0, 0);
             top.addView(t, weight1());
             root.addView(top, full());
+        } else {
+            LinearLayout banner = column(this);
+            banner.setPaddingRelative(dp(this, 10), dp(this, 4), dp(this, 10), 0);
+            NeauxWordmarkView word = new NeauxWordmarkView(this);
+            word.setWord("NEAUX");
+            banner.addView(word, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 54)));
+            TextView sub = monoText(this, "SYSTEM CONFIGURATION // NEAUX-OS", 9, MUTED);
+            sub.setGravity(Gravity.CENTER);
+            sub.setLetterSpacing(0.12f);
+            banner.addView(sub);
+            root.addView(banner, full());
         }
         scroll = new ScrollView(this);
         list = column(this);
@@ -604,6 +621,15 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
         more.addView(valueRow("GitHub", gh ? "@" + GitHub.login : getString(R.string.agents_github_none),
                 v -> startActivity(new Intent(this, GitHubActivity.class))), full());
         more.addView(divider(), lineParams());
+        more.addView(valueRow("Local / cloud", Prefs.localSetup(this) ? "LOCAL · llama.cpp" : "CLOUD · agent",
+                v -> modeSheet()), full());
+        more.addView(divider(), lineParams());
+        more.addView(valueRow("Model library", "Hugging Face cards · device fit · local downloads",
+                v -> startActivity(new Intent(this, NeauxModelLibraryActivity.class))), full());
+        more.addView(divider(), lineParams());
+        more.addView(valueRow("Diagnostics", "Self-check and safe repair",
+                v -> startActivity(new Intent(this, NeauxDiagnosticsActivity.class))), full());
+        more.addView(divider(), lineParams());
         // what a chat on Default uses, per agent (issue #20)
         int set = 0;
         for (Account one : Account.ALL) if (!Models.agentDefault(one.agent).isEmpty()) set++;
@@ -862,6 +888,47 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
         r.addView(v, wrap());
         r.setOnClickListener(l);
         return r;
+    }
+
+
+    /** Local inference or a cloud agent; also reachable from the model library and first-run guide. */
+    private void modeSheet() {
+        LinearLayout c = column(this);
+        c.setPaddingRelative(dp(this, 18), dp(this, 16), dp(this, 18), dp(this, 16));
+        c.setBackground(rounded(this, CARD, 16));
+        c.addView(title(this, "LOCAL OR CLOUD", 20), full());
+        c.addView(text(this, "Local runs a GGUF model through llama.cpp on this phone. Cloud uses your agent plan or API connection.",
+                14, MUTED), full());
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        d.setContentView(c);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            w.setDimAmount(0.7f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        Button local = button(this, Prefs.localSetup(this) ? "LOCAL · SELECTED" : "USE LOCAL", true);
+        local.setOnClickListener(v -> {
+            Prefs.setLocalSetup(this, true);
+            Prefs.setAgents(this, "opencode");
+            Prefs.setBackend(this, "opencode");
+            d.dismiss();
+            render();
+        });
+        c.addView(local, full());
+        Button cloud = button(this, Prefs.localSetup(this) ? "USE CLOUD" : "CLOUD · SELECTED", false);
+        cloud.setOnClickListener(v -> {
+            Prefs.setLocalSetup(this, false);
+            if ("opencode".equals(Prefs.agents(this))) {
+                Prefs.setAgents(this, "claude");
+                Prefs.setBackend(this, "claude");
+            }
+            d.dismiss();
+            render();
+        });
+        c.addView(cloud, full());
+        d.show();
     }
 
     private android.graphics.drawable.Drawable tinted(int res, int color) {

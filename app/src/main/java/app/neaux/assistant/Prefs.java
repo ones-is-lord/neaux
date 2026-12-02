@@ -617,7 +617,7 @@ final class Prefs {
         if (android.os.Build.VERSION.SDK_INT >= 31 && accentFromWallpaper(c)) { // (the check here too: for lint)
             return c.getColor(android.R.color.system_accent1_500) | 0xFF000000;
         }
-        return sp(c).getInt("accent", 0xFF00FF41);
+        return sp(c).getInt("accent", 0xFF00FF32);
     }
 
     static void setAccent(Context c, int color) {

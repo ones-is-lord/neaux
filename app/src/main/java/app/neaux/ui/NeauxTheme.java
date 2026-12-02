@@ -13,19 +13,19 @@ import android.widget.TextView;
 
 /** The Matrix palette and small drawing helpers used by the Neaux workstation and module screens. */
 public final class NeauxTheme {
-    public static final int BG = 0xFF050805;
-    public static final int SURFACE = 0xFF0B120D;
-    public static final int SURFACE2 = 0xFF101A13;
-    public static final int PRIMARY = 0xFF00FF41;
-    public static final int PRIMARY_DIM = 0xFF00A82B;
-    public static final int SECONDARY = 0xFF00E5FF;
+    public static final int BG = 0xFF020402;
+    public static final int SURFACE = 0xFF050B06;
+    public static final int SURFACE2 = 0xFF08140A;
+    public static final int PRIMARY = 0xFF00FF32;
+    public static final int PRIMARY_DIM = 0xFF00A828;
+    public static final int SECONDARY = 0xFF00D9E6;
     public static final int DANGER = 0xFFFF3B30;
     public static final int WARN = 0xFFFFB000;
-    public static final int TEXT = 0xFFB8FFC6;
-    public static final int TEXT2 = 0xFF78C98A;
-    public static final int MUTED = 0xFF4E8A5C;
-    public static final int LINE = 0x5500FF41;
-    public static final int GLOW = 0x3300FF41;
+    public static final int TEXT = 0xFFC8FFD2;
+    public static final int TEXT2 = 0xFF7FCE8D;
+    public static final int MUTED = 0xFF3F7D4C;
+    public static final int LINE = 0x6600FF32;
+    public static final int GLOW = 0x3300FF32;
 
     private NeauxTheme() {
     }
@@ -44,14 +44,48 @@ public final class NeauxTheme {
         w.getDecorView().setSystemUiVisibility(flags);
     }
 
+    /** Draw under the system bars; the screen's inset listener keeps its content clear of them. */
+    public static void edgeToEdge(Activity a) {
+        apply(a);
+        Window w = a.getWindow();
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+        } else {
+            w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            w.setNavigationBarDividerColor(android.graphics.Color.TRANSPARENT);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                w.setNavigationBarContrastEnforced(false);
+                w.setStatusBarContrastEnforced(false);
+            }
+        }
+    }
+
     public static Drawable grid(Context c) {
         return new NeauxGridDrawable(c);
+    }
+
+    public static Drawable frame(Context c, boolean glow) {
+        return new NeauxFrameDrawable(c, SURFACE, glow ? PRIMARY : LINE, glow);
+    }
+
+    public static Drawable frame(Context c, int fill, int line, boolean glow) {
+        return new NeauxFrameDrawable(c, fill, line, glow, true);
+    }
+
+    public static Drawable frame(Context c, int fill, int line, boolean glow, boolean scanlines) {
+        return new NeauxFrameDrawable(c, fill, line, glow, scanlines);
     }
 
     public static GradientDrawable panel(Context c, int fill, boolean glow) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
-        d.setCornerRadius(dp(c, 2));
+        d.setCornerRadius(dp(c, 1));
         d.setStroke(dp(c, 1), glow ? PRIMARY : LINE);
         return d;
     }

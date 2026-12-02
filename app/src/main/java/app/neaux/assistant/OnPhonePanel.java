@@ -92,7 +92,7 @@ final class OnPhonePanel {
         ml.setPaddingRelative(0, dp(a, 20), 0, dp(a, 8));
         body.addView(ml);
         LinearLayout g = group(a);
-        for (OnPhone.Model m : OnPhone.MODELS) addToGroup(a, g, modelRow(m), 20);
+        for (OnPhone.Model m : OnPhone.allModels(a)) addToGroup(a, g, modelRow(m), 20);
         body.addView(g, full());
 
         TextView src = text(a, downloadNote(a, a.getString(R.string.onphone_source, OnPhone.ENGINE)), 12, MUTED);
@@ -138,7 +138,7 @@ final class OnPhonePanel {
         });
         head.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(a, 40)));
         r.addView(head, full());
-        TextView note = text(a, a.getString(m.note), 13, MUTED);
+        TextView note = text(a, m.note != 0 ? a.getString(m.note) : m.noteText == null ? "" : m.noteText, 13, MUTED);
         note.setPaddingRelative(0, dp(a, 6), 0, 0);
         r.addView(note, full());
         String status = null;

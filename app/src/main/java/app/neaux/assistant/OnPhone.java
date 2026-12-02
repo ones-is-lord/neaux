@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 
+import app.neaux.core.NeauxStore;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -12,6 +14,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -42,24 +45,49 @@ final class OnPhone {
 
     /** A model Buddy offers: tested with the engine and Buddy's tools. */
     static final class Model {
-        final String id, name, file, url, sha256, license;
+        final String id, name, file, url, sha256, license, repo, noteText;
         final long size;
         /** The context it runs with: tested to start on the NPU (a bigger one can't be mapped for it from an app). */
         final int context;
-        /** Its strings: what it's good for (R.string). */
+        /** Its strings: what it's good for (R.string); 0 for a model picked from Hugging Face. */
         final int note;
 
         Model(String id, String name, String repo, String rev, String file, long size, String sha256, String license, int note,
               int context) {
+            this(id, name, repo, "https://huggingface.co/" + repo + "/resolve/" + rev + "/" + file, file, size, sha256,
+                    license, note, context, null);
+        }
+
+        Model(String id, String name, String repo, String url, String file, long size, String sha256, String license,
+              int note, int context, String noteText) {
             this.id = id;
             this.context = context;
             this.name = name;
             this.file = file;
-            this.url = "https://huggingface.co/" + repo + "/resolve/" + rev + "/" + file;
+            this.url = url;
             this.size = size;
             this.sha256 = sha256;
             this.license = license;
             this.note = note;
+            this.repo = repo;
+            this.noteText = noteText;
+        }
+
+        JSONObject json() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("id", id).put("name", name).put("repo", repo).put("url", url).put("file", file)
+                        .put("size", size).put("sha256", sha256).put("license", license).put("context", context)
+                        .put("noteText", noteText == null ? "" : noteText);
+            } catch (Exception ignored) {
+            }
+            return o;
+        }
+
+        static Model from(JSONObject o) {
+            return new Model(o.optString("id"), o.optString("name"), o.optString("repo"), o.optString("url"),
+                    o.optString("file"), o.optLong("size"), o.optString("sha256"), o.optString("license"), 0,
+                    o.optInt("context", CONTEXT), o.optString("noteText", ""));
         }
     }
 
@@ -94,6 +122,63 @@ final class OnPhone {
 
     static Model model(String id) {
         for (Model m : MODELS) if (m.id.equals(id)) return m;
+        return null;
+    }
+
+    static Model model(Context c, String id) {
+        for (Model m : allModels(c)) if (m.id.equals(id)) return m;
+        return null;
+    }
+
+    /** The tested models, then the single-file GGUF models the user picked from Hugging Face. */
+    static List<Model> allModels(Context c) {
+        List<Model> out = new ArrayList<>();
+        Collections.addAll(out, MODELS);
+        for (Model m : extras(c)) if (model(m.id) == null) out.add(m);
+        return out;
+    }
+
+    private static List<Model> extras(Context c) {
+        List<Model> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("extra_models", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                Model m = Model.from(o);
+                if (!m.id.isEmpty() && !m.file.isEmpty() && !m.url.isEmpty()) out.add(m);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private static void saveExtras(Context c, List<Model> extra) {
+        JSONArray a = new JSONArray();
+        for (Model m : extra) a.put(m.json());
+        sp(c).edit().putString("extra_models", a.toString()).apply();
+    }
+
+    /** Adds a single-file GGUF from Hugging Face and downloads it with the engine, verified by its LFS SHA-256. */
+    static String downloadExternal(Context c, String name, String repo, String url, String file, long size,
+                                   String sha256, String license, int context) {
+        if (file == null || !file.matches("[A-Za-z0-9._-]+\\.gguf")) return "Unsupported model file name.";
+        if (sha256 == null || !sha256.matches("[0-9a-fA-F]{64}")) return "This file has no SHA-256 checksum.";
+        String id = NeauxStore.slug(repo + "-" + file.replaceAll("(?i)\\.gguf$", ""));
+        if (id.isEmpty()) id = "hf-model";
+        Model existing = model(c, id);
+        Model m = existing != null ? existing : new Model(id, name == null || name.isEmpty() ? file : name, repo, url, file,
+                size, sha256, license == null ? "" : license, 0, context <= 0 ? CONTEXT : context,
+                "Hugging Face · " + repo);
+        String err = getEngine(c);
+        if (err == null && !downloaded(c, m)) err = get(c, "model", m.url, m.sha256, m.file);
+        if (err != null) return err;
+        if (existing == null) {
+            List<Model> extra = extras(c);
+            extra.add(m);
+            saveExtras(c, extra);
+        }
+        sync(c);
         return null;
     }
 
@@ -140,7 +225,7 @@ final class OnPhone {
 
     static List<Model> downloaded(Context c) {
         List<Model> out = new ArrayList<>();
-        for (Model m : MODELS) if (downloaded(c, m)) out.add(m);
+        for (Model m : allModels(c)) if (downloaded(c, m)) out.add(m);
         return out;
     }
 
@@ -264,6 +349,9 @@ final class OnPhone {
         new File(dir(c), "models/" + m.file).delete();
         //noinspection ResultOfMethodCallIgnored
         new File(dir(c), "models/" + m.file + ".part").delete();
+        List<Model> extra = extras(c);
+        for (int i = extra.size() - 1; i >= 0; i--) if (extra.get(i).id.equals(m.id)) extra.remove(i);
+        saveExtras(c, extra);
         sync(c);
     }
 
@@ -472,7 +560,7 @@ final class OnPhone {
             stop();
             return c.getString(R.string.onphone_too_hot);
         }
-        Model m = model(modelId);
+        Model m = model(c, modelId);
         if (m == null) return "No model \"" + modelId + "\" on this phone.";
         if (!downloaded(c, m)) return m.name + " isn't downloaded. Download it again in Buddy's Settings → Models on this phone.";
         // running with it: used as it is (a health check can be slow while it answers another request)

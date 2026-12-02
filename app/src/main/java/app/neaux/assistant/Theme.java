@@ -13,7 +13,7 @@ import android.view.Window;
  */
 final class Theme {
     static final String[][] ACCENTS = {
-            {"#00FF41", "Matrix"}, {"#D97757", "Coral"}, {"#4F8BFF", "Ocean"}, {"#3FB98A", "Mint"},
+            {"#00FF32", "Matrix"}, {"#D97757", "Coral"}, {"#4F8BFF", "Ocean"}, {"#3FB98A", "Mint"},
             {"#9A7CFF", "Violet"}, {"#E5678F", "Rose"}, {"#E0A43A", "Amber"},
     };
     static final String[][] SURFACES = {{"warm", "Warm"}, {"neutral", "Neutral"}, {"black", "Black"}};
@@ -71,16 +71,17 @@ final class Theme {
                     set(0xFF121212, 0xFF1D1D1C, 0xFF2A2A29, 0xFF242423, 0xFF0B0B0B);
                     break;
                 case "black":
-                    set(0xFF000000, 0xFF151413, 0xFF262420, 0xFF1C1B19, 0xFF000000);
+                    set(0xFF020402, 0xFF050B06, 0xFF08140A, 0xFF020402, 0xFF000000);
                     break;
                 default: // warm, the original tone
                     set(0xFF121110, 0xFF1D1B19, 0xFF2A2724, 0xFF24221F, 0xFF0F0E0D);
             }
-            Ui.TEXT = 0xFFF3EFE8;
-            Ui.TEXT2 = 0xFFC9C3B9;
-            Ui.MUTED = 0xFFA39D93;
-            Ui.OK = 0xFF5CC08A;
-            Ui.ERR = 0xFFF0A090;
+            boolean matrix = "black".equals(surface);
+            Ui.TEXT = matrix ? 0xFFC8FFD2 : 0xFFF3EFE8;
+            Ui.TEXT2 = matrix ? 0xFF7FCE8D : 0xFFC9C3B9;
+            Ui.MUTED = matrix ? 0xFF3F7D4C : 0xFFA39D93;
+            Ui.OK = matrix ? 0xFF00FF32 : 0xFF5CC08A;
+            Ui.ERR = matrix ? 0xFFFF3B30 : 0xFFF0A090;
             Ui.USER = blend(accent, Ui.BG, 0.32f);
         } else {
             if ("neutral".equals(surface)) set(0xFFF4F4F3, 0xFFFFFFFF, 0xFFEAEAE8, 0xFFFFFFFF, 0xFF1C1C1C);

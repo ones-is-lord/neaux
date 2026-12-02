@@ -106,6 +106,15 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".NeauxModelLibraryActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".NeauxDiagnosticsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".NeauxSkillsActivity"
             android:exported="false" />
 

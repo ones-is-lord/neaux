@@ -9,7 +9,7 @@ Updated: 2026-12-02
 | Package | `app.neaux.assistant` |
 | Version | `0.1.0` (`versionCode 1`) |
 | Launcher | `NeauxWorkstationActivity` |
-| APK | `build/neaux-debug.apk` |
+| APK | `build/neaux-debug.apk` (about 5.3 MB) |
 | Build command | `./tools/build-desktop.sh github` |
 | Toolchain | OpenJDK 21, Android build-tools 16, platform android-36 |
 | Result | Resources, link, javac, d8, package and sign all pass |
@@ -23,9 +23,20 @@ The APK is signed with the local debug key (`CN=Neaux`) using APK Signature Sche
 - `SkillManifest` / `SkillValidator` accept a valid skill and reject a bad version, path traversal and disallowed file type; dangerous command patterns raise warnings.
 - `PromptRecord` / `PromptProfile` JSON round-trip preserves ids, layers, text, triggers, skills, parent and builtin state.
 - APK signature verification and `zipalign -c 4` pass.
-- `./gradlew :app:lintGithubDebug` passes with 0 errors (360 warnings, mostly unused upstream resources).
+- `./gradlew :app:lintGithubDebug` passes with 0 errors (378 warnings, mostly hard-coded strings and unused upstream resources).
 - `javac --release 8 -Xlint:all` reports 0 errors and no non-deprecation warnings; the remaining 54 warnings are
   deprecated Android APIs used by the upstream Buddy code.
+
+## UI Design Implementation V2
+
+- Reference palette and branding: background `#020402`, primary green `#00FF32`, cyan glitch accent, `NeauxWordmarkView` distressed/sliced wordmark, mascot artwork and adaptive launcher icon.
+- `NeauxFrameDrawable`: chamfered double-stroke panels, hazard tabs, corner ticks, scanlines and optional glow.
+- `NeauxGridDrawable`: grid, scanlines and deterministic damaged-data flecks behind every screen.
+- Workstation: status strip (OS, clock, network, battery), wordmark, icon navigation, rail with `/root`, `term`, `net`, `sys`, `trash`, `chat`, `cfg`, two-column/paired panels on phones, minimisable panels, coding-agent installer/status panel, MCP panel, system monitor, dot-matrix global network map, activity log, assistant and Alpine terminal.
+- Model library: live Hugging Face GGUF search, device-aware quant recommendation, verified download through llama.cpp, on-device model list and engine controls.
+- Diagnostics: self-check with safe repairs for Linux, engine, models, providers, backend, GitHub, MCP, accessibility, overlay, storage, memory and network.
+- Setup and onboarding: Matrix grid backdrop, mascot welcome, NEAUX wordmark on the Settings menu.
+- Default theme: black surface and Matrix accent `#00FF32`.
 
 ## Implemented in this pass
 

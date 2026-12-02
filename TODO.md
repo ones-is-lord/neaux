@@ -16,7 +16,7 @@
 - [x] Wire the composed prompt stack and enabled skills into the agent runtime (`buddy-run` reads `/root/.buddy/neaux-prompt.md`).
 - [x] Resolve profile preferred skills to installed skill ids; unknown names are marked `(not installed)`, disabled ids `(installed, disabled)`.
 - [ ] Group split GGUF files (`-00001-of-000NNNNN`) as one model.
-- [ ] Add a model download manager with progress, cancel, resume and checksum verification.
+- [x] Add a model download manager with progress, cancel, resume and checksum verification (on-phone llama.cpp path).
 - [ ] Add Hugging Face / Ollama / LM Studio / direct-URL source adapters behind an explicit user action.
 - [ ] Add prompt version history and a diff view.
 - [ ] Add prompt hash to run metadata and DGAF audit entries.
@@ -50,3 +50,5 @@
 - [x] Copy skill assets from imported zips and validate their paths.
 - [x] Add system-bar/cutout insets, a themed progress dialog and menu-dialog dismissal.
 - [x] Wire the prompt stack and enabled skills into `buddy-run`.
+- [x] UI Design Implementation V2: distressed wordmark, chamfered neon frames, grid/scanline backdrop, workstation panels, coding-agent panel, MCP panel, telemetry, dot-matrix network map, model library and diagnostics.
+- [x] Add live Hugging Face GGUF search and verified on-device download.

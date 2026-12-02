@@ -19,6 +19,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import app.neaux.ui.NeauxTheme;
+
 import static app.neaux.assistant.Ui.*;
 
 /**
@@ -55,7 +57,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         }
 
         LinearLayout root = column(this);
-        root.setBackgroundColor(BG);
+        root.setBackground(NeauxTheme.grid(this));
         root.setFitsSystemWindows(true);
 
         LinearLayout top = row(this);
@@ -247,7 +249,8 @@ public class OnboardingActivity extends Screen implements Account.Listener {
             }
         });
         ImageView face = new ImageView(this);
-        face.setImageResource(R.drawable.bubble_face);
+        face.setImageResource(R.drawable.neaux_mascot);
+        face.setScaleType(ImageView.ScaleType.CENTER_CROP);
         tile.addView(face, new FrameLayout.LayoutParams(dp(this, 64), dp(this, 64), Gravity.CENTER));
         c.addView(tile, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 88)));
         TextView t = title(this, getString(R.string.onboarding_welcome_title), 28);
@@ -277,6 +280,37 @@ public class OnboardingActivity extends Screen implements Account.Listener {
     private void brain() {
         header(R.drawable.ms_forum, getString(R.string.onboarding_brain_title), getString(R.string.onboarding_brain_text), false);
         String cur = Prefs.agents(this);
+        boolean localMode = Prefs.localSetup(this);
+        LinearLayout mode = row(this);
+        mode.setPaddingRelative(0, dp(this, 18), 0, dp(this, 4));
+        Button localBtn = outlinedButton(this, getString(R.string.onboarding_brain_local_title),
+                localMode ? ACCENT_TEXT : MUTED);
+        localBtn.setOnClickListener(v -> {
+            Prefs.setLocalSetup(this, true);
+            Prefs.setAgents(this, "opencode");
+            Prefs.setBackend(this, "opencode");
+            render();
+        });
+        mode.addView(localBtn, new LinearLayout.LayoutParams(0, dp(this, 46), 1));
+        Button cloud = outlinedButton(this, "CLOUD", localMode ? MUTED : ACCENT_TEXT);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(this, 46), 1);
+        cp.setMarginStart(dp(this, 8));
+        cloud.setOnClickListener(v -> {
+            Prefs.setLocalSetup(this, false);
+            if ("opencode".equals(Prefs.agents(this))) {
+                Prefs.setAgents(this, "claude");
+                Prefs.setBackend(this, "claude");
+            }
+            render();
+        });
+        mode.addView(cloud, cp);
+        body.addView(mode, full());
+        TextView modeHint = text(this, localMode
+                ? "LOCAL: llama.cpp runs a GGUF model on this phone. No account is needed for inference."
+                : "CLOUD: an agent answers with your plan or API connection. Add a connection in Settings.",
+                13, MUTED);
+        modeHint.setPaddingRelative(0, dp(this, 8), 0, 0);
+        body.addView(modeHint, full());
         String[][] opts = {
                 {"claude", "Claude Code", getString(R.string.onboarding_brain_claude)},
                 {"codex", "Codex", getString(R.string.onboarding_brain_codex)},

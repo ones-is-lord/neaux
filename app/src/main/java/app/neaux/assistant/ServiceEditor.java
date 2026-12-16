@@ -186,7 +186,27 @@ final class ServiceEditor {
             save.setEnabled(false);
             status.setVisibility(View.VISIBLE);
             status.setText(R.string.api_keys_saving);
-            // the key is checked by listing the service's models with it: they're what the pickers offer
+            // Save the key and addresses first. Listing models is only discovery: a blocked/offline/slow model endpoint
+            // must not throw away a key the user just pasted (the run would then say "No key saved" with no explanation).
+            Providers.P q = adding ? new Providers.P(Providers.newId(fn)) : p;
+            final String oldAn = adding ? "" : p.anthropic, oldOa = adding ? "" : p.openai;
+            final boolean changed = adding || !k.isEmpty() || !an.equals(oldAn) || !oa.equals(oldOa);
+            q.name = fn;
+            q.anthropic = an;
+            q.openai = oa;
+            final Providers.P saved = q;
+            try {
+                Providers.save(a, saved, !k.isEmpty() ? k : adding || old == null ? useKey : null);
+            } catch (Exception e) {
+                save.setEnabled(true);
+                status.setText(e.getMessage());
+                return;
+            }
+            if (!k.isEmpty()) Connections.setSignedIn(a, saved.id, false); // a pasted key isn't Buddy's OpenRouter sign-in
+            d.dismiss();
+            if (after != null) after.onSaved(saved);
+            // Models are fetched in the background; a failure is a warning, not a failed save. The user can still run
+            // a model they type in, and "Check now" retries the discovery without losing the key.
             new Thread(() -> {
                 org.json.JSONArray models = null;
                 String err = null;
@@ -202,30 +222,20 @@ final class ServiceEditor {
                 final String error = err;
                 a.runOnUiThread(() -> {
                     if (a.isFinishing() || a.isDestroyed()) return;
-                    if (m == null) { // the service's own words
-                        save.setEnabled(true);
-                        status.setText(a.getString(R.string.api_keys_failed, error));
-                        return;
+                    if (m != null && m.length() > 0) {
+                        saved.models = m;
+                        try {
+                            Providers.save(a, saved, null); // no key here: keep the one just saved
+                        } catch (Exception ignored) {
+                        }
                     }
-                    Providers.P q = adding ? new Providers.P(Providers.newId(fn)) : p;
-                    final String oldAn = adding ? "" : p.anthropic, oldOa = adding ? "" : p.openai;
-                    q.name = fn;
-                    q.anthropic = an;
-                    q.openai = oa;
-                    q.models = m;
-                    try {
-                        Providers.save(a, q, !k.isEmpty() ? k : adding || old == null ? useKey : null);
-                    } catch (Exception e) {
-                        save.setEnabled(true);
-                        status.setText(e.getMessage());
-                        return;
+                    Connections.saved(a, saved, changed || m != null); // refresh agents, then check the connection
+                    if (m == null || m.length() == 0) {
+                        Toast.makeText(a, a.getString(R.string.api_keys_models_warning,
+                                error == null ? a.getString(R.string.signin_api_models_none) : error), Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(a, R.string.api_keys_saved, Toast.LENGTH_SHORT).show();
                     }
-                    // a key pasted in place of one OpenRouter made for Buddy isn't that one: no "sign out", no note
-                    if (!k.isEmpty()) Connections.setSignedIn(a, q.id, false);
-                    // a new key, or new addresses, is checked (see Connections.check)
-                    Connections.saved(a, q, adding || !k.isEmpty() || !an.equals(oldAn) || !oa.equals(oldOa));
-                    d.dismiss();
-                    if (after != null) after.onSaved(q);
                 });
             }, "service-save").start();
         });

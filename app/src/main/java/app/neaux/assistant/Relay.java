@@ -49,8 +49,18 @@ final class Relay {
         String b = trim(given);
         Uri u = Uri.parse(b);
         String origin = u.getScheme() + "://" + u.getEncodedAuthority();
-        java.util.Set<String> tries = new java.util.LinkedHashSet<>(java.util.Arrays.asList(
-                b + "/v1/models", b + "/models", origin + "/v1/models", origin + "/models"));
+        java.util.LinkedHashSet<String> tries = new java.util.LinkedHashSet<>();
+        // OpenRouter and other versioned bases already end in /v1: asking /v1/v1/models first wastes a round trip and
+        // makes a failed discovery report a bogus 404 instead of the real error.
+        if (b.matches(".*/v\\d+")) {
+            tries.add(b + "/models");
+            tries.add(b + "/v1/models");
+        } else {
+            tries.add(b + "/v1/models");
+            tries.add(b + "/models");
+        }
+        tries.add(origin + "/v1/models");
+        tries.add(origin + "/models");
         String error = null;
         for (String t : tries) {
             HttpURLConnection con = (HttpURLConnection) new URL(t).openConnection();

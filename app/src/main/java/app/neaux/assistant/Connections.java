@@ -178,6 +178,11 @@ final class Connections {
             if (q.fits(a) && Prefs.agentDefault(c, a).isEmpty() && !"opencode".equals(a)
                     && !SetupState.ownModels(c, a)) Prefs.setAgentDefault(c, a, Providers.ref(q, q.defaultModel()));
         }
+        // A key was just added but chats would still run on OpenCode's built-in free models, so it looked as if the
+        // key "won't run". When OpenCode has no explicit default and this service has a model, use that model.
+        if (q.fits("opencode") && Prefs.agentDefault(c, "opencode").isEmpty() && !q.defaultModel().isEmpty()) {
+            Prefs.setAgentDefault(c, "opencode", Providers.ref(q, q.defaultModel()));
+        }
         // "Local model" was the first-run choice: OpenCode's chats use this server, not its free models
         if (Prefs.localSetup(c) && q.local() && q.fits("opencode") && Prefs.agentDefault(c, "opencode").isEmpty()) {
             Prefs.setAgentDefault(c, "opencode", Providers.ref(q, q.defaultModel()));

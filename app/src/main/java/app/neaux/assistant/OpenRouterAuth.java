@@ -122,7 +122,7 @@ final class OpenRouterAuth {
 
     private static String page(String text) {
         return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,"
-                + "initial-scale=1\"><title>Buddy</title></head><body style=\"font-family:sans-serif;margin:32px;font-size:18px\">"
+                + "initial-scale=1\"><title>Neaux</title></head><body style=\"font-family:sans-serif;margin:32px;font-size:18px\">"
                 + "<p>" + android.text.TextUtils.htmlEncode(text) + "</p></body></html>";
     }
 
@@ -193,7 +193,12 @@ final class OpenRouterAuth {
         String[] preset = null;
         for (String[] pr : Providers.PRESETS) if ("OpenRouter".equals(pr[0])) preset = pr;
         String an = p != null ? p.anthropic : preset[1], oa = p != null ? p.openai : preset[2];
-        JSONArray models = Providers.list(key, an, oa);
+        JSONArray models = null;
+        try {
+            models = Providers.list(key, an, oa);
+        } catch (Exception ignored) {
+            // Key is still worth saving; the model list can be refreshed from the connection screen.
+        }
         boolean adding = p == null;
         if (adding) {
             p = new Providers.P(Providers.newId("OpenRouter"));
@@ -201,8 +206,8 @@ final class OpenRouterAuth {
             p.anthropic = an;
             p.openai = oa;
         }
-        p.models = models;
-        if (free && adding) { // (an OpenRouter already there keeps the models the user picked)
+        if (models != null) p.models = models;
+        if (free && adding && models != null) { // (an OpenRouter already there keeps the models the user picked)
             p.shown.clear();
             for (String m : Providers.chatModels(models)) if (m.endsWith(":free")) p.shown.add(m);
             if (!p.shown.isEmpty()) p.model = p.shown.iterator().next();

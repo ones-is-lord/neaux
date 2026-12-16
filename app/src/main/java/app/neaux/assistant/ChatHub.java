@@ -626,14 +626,17 @@ final class ChatHub {
         if (text.isEmpty() && !hasFiles && sendingLinux == null) return null;
         Providers.P service = Providers.of(ses.model); // the chat's own pick: said, not quietly swapped for another model
         if (service != null && service.off) return app.getString(R.string.hub_service_off, service.name);
-        // the phone tools live in Buddy's accessibility service: without it the agent can't reach them and its run
-        // ends a few seconds in, which looked like Buddy's Linux had failed. Said as what it is (issue #54)
-        if (NeauxService.get() == null) {
-            NeauxService.restoreAccess(app); // dropped by Android: back on for the next message, where Buddy may
-            return app.getString(SetupState.accessibilityEnabled(app) ? R.string.hub_accessibility_dead
-                    : R.string.hub_accessibility_off);
-        }
+        // The phone tools live in Neaux's accessibility service. Without it the agent can't drive the phone, but it can
+        // still answer through a cloud provider (OpenRouter, Claude, …) or the local engine: don't refuse the run. Say so
+        // in the prompt instead, and try to put the service back for later runs (issue #54).
+        final boolean noPhoneTools = NeauxService.get() == null;
+        if (noPhoneTools) NeauxService.restoreAccess(app); // dropped by Android: back on for the next message
         String forAgent = prompt != null ? prompt : text.isEmpty() && hasFiles ? "Have a look at what I attached." : text;
+        if (noPhoneTools) {
+            forAgent = "[Neaux: its accessibility service is off, so phone/device tools are unavailable in this run. "
+                    + "Answer without them. If a phone action is needed, tell the user to turn Neaux on in Android "
+                    + "Settings > Accessibility.]\n\n" + forAgent;
+        }
         // the chat was switched to this agent: it begins anew, with the chat so far (before this message is added)
         // or it's a fork, or the user edited a message (issue #44): the agent starts fresh with the chat up to here
         final boolean fresh = ses.handover != null || ses.reseed;

@@ -69,8 +69,12 @@ public final class Updates extends BroadcastReceiver {
         JSONArray assets = rel.optJSONArray("assets");
         for (int i = 0; assets != null && i < assets.length(); i++) {
             JSONObject a = assets.getJSONObject(i);
+            String name = a.optString("name");
             String url = a.optString("browser_download_url");
-            if ("neaux.apk".equals(a.optString("name")) && url.startsWith(REPO + "/releases/download/")) apk = url;
+            // Releases ship a versioned name (neaux-0.3.0-release.apk) and CI a fixed one (neaux.apk). Accept both;
+            // never the F-Droid reproducibility-only copy, which can't update itself.
+            if (name.startsWith("neaux") && name.endsWith(".apk") && !name.startsWith("fdroid")
+                    && url.startsWith(REPO + "/releases/download/")) apk = url;
         }
         String notes = rel.optString("body").trim();
         if (notes.length() > 1200) notes = notes.substring(0, 1200) + "…";

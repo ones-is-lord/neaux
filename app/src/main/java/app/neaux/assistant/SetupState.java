@@ -95,11 +95,26 @@ final class SetupState {
         if (NeauxService.get() != null) return true;
         ComponentName me = new ComponentName(c, NeauxService.class);
         String enabled = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        if (enabled == null) return false;
-        TextUtils.SimpleStringSplitter s = new TextUtils.SimpleStringSplitter(':');
-        s.setString(enabled);
-        while (s.hasNext()) {
-            if (me.equals(ComponentName.unflattenFromString(s.next()))) return true;
+        if (enabled != null) {
+            TextUtils.SimpleStringSplitter s = new TextUtils.SimpleStringSplitter(':');
+            s.setString(enabled);
+            while (s.hasNext()) {
+                if (me.equals(ComponentName.unflattenFromString(s.next()))) return true;
+            }
+        }
+        // Some ROMs (seen on Lenovo ZUI) hide ENABLED_ACCESSIBILITY_SERVICES from apps, so the secure setting reads
+        // null even while Neaux is on. Ask AccessibilityManager, which every app may query, before claiming it is off.
+        try {
+            android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager)
+                    c.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am != null) {
+                String id = me.flattenToString();
+                for (android.accessibilityservice.AccessibilityServiceInfo info :
+                        am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                    if (info != null && id.equals(info.getId())) return true;
+                }
+            }
+        } catch (Exception ignored) {
         }
         return false;
     }

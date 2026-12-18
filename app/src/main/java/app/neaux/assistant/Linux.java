@@ -41,7 +41,11 @@ final class Linux {
     }
 
     static boolean installed(Context c) {
-        return new File(root(c), "etc/alpine-release").exists();
+        File root = root(c);
+        // A partial/broken unpack can leave alpine-release behind but miss /bin/sh;
+        // treat that as not installed so install() can repair it.
+        return new File(root, "etc/alpine-release").exists()
+                && new File(root, "bin/sh").exists();
     }
 
     /** Downloads, verifies and unpacks Alpine. Safe to call again; it starts over if a previous try didn't finish. */
@@ -51,25 +55,28 @@ final class Linux {
         deleteTree(root);
         root.mkdirs();
         File tgz = new File(c.getCacheDir(), "alpine.tar.gz");
-        download(Mirrors.alpine(c) + ALPINE_PATH, tgz);
-        String sum = sha256(tgz);
-        if (!ALPINE_SHA256.equals(sum)) {
-            tgz.delete();
-            throw new IOException(c.getString(R.string.linux_download_corrupt, sum));
+        try {
+            download(Mirrors.alpine(c) + ALPINE_PATH, tgz);
+            String sum = sha256(tgz);
+            if (!ALPINE_SHA256.equals(sum)) {
+                throw new IOException(c.getString(R.string.linux_download_corrupt, sum));
+            }
+            File staging = new File(root.getParentFile(), "alpine.partial");
+            deleteTree(staging);
+            staging.mkdirs();
+            try (InputStream in = new GZIPInputStream(new BufferedInputStream(new FileInputStream(tgz)))) {
+                untar(in, staging);
+            }
+            write(new File(staging, "etc/resolv.conf"), DNS);
+            write(new File(staging, "etc/hosts"), "127.0.0.1 localhost\n::1 localhost\n");
+            new File(staging, "root").mkdirs();
+            new File(staging, "tmp").mkdirs();
+            deleteTree(root);
+            if (!staging.renameTo(root)) throw new IOException(c.getString(R.string.linux_move_failed));
+        } finally {
+            try { tgz.delete(); } catch (Exception ignored) {}
         }
-        File staging = new File(root.getParentFile(), "alpine.partial");
-        deleteTree(staging);
-        staging.mkdirs();
-        try (InputStream in = new GZIPInputStream(new BufferedInputStream(new FileInputStream(tgz)))) {
-            untar(in, staging);
-        }
-        write(new File(staging, "etc/resolv.conf"), DNS);
-        write(new File(staging, "etc/hosts"), "127.0.0.1 localhost\n::1 localhost\n");
-        new File(staging, "root").mkdirs();
-        new File(staging, "tmp").mkdirs();
-        tgz.delete();
-        deleteTree(root);
-        if (!staging.renameTo(root)) throw new IOException(c.getString(R.string.linux_move_failed));
+        try { Mirrors.apply(c); } catch (Exception ignored) {}
     }
 
     /** The proot command line for running {@code cmd} inside Alpine. */

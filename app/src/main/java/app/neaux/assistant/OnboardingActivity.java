@@ -453,7 +453,10 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         if (!backendError.isEmpty()) {
             body.addView(monoText(this, "✖ " + backendError, 11, ERR), sp);
         }
-        if (!backendStarted) startBackend();
+        if (!backendStarted) {
+            startBackend(); // posts a render that shows the busy row instead of the button
+            return;
+        }
         primary(backendError.isEmpty() ? "START BACKEND DOWNLOAD" : "RETRY BACKEND DOWNLOAD", v -> {
             backendStarted = false;
             backendError = "";

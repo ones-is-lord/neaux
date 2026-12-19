@@ -122,6 +122,9 @@ public class NeauxService extends AccessibilityService implements McpServer.Hand
         workNotice.update(); // (clears one left by a process that was killed mid-run)
         bubble.show();
         McpServer.load(this); // the tokens of runs that outlived an earlier process of Buddy's
+        // onServiceConnected can run again for the same service instance; keep the old server's
+        // port from colliding with the new one (EADDRINUSE in a retry loop, no live endpoint).
+        if (server != null) server.stop();
         server = new McpServer(Prefs.token(this), this);
         server.start();
 

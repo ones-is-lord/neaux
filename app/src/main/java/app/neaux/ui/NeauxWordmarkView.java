@@ -23,14 +23,15 @@ public final class NeauxWordmarkView extends View {
 
     public NeauxWordmarkView(Context c, AttributeSet attrs) {
         super(c, attrs);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);
+        // Hardware accelerated: a software layer plus a 7dp blur is re-rasterised on every frame and made the
+        // workstation and settings screens take seconds per frame on a tablet (and trip Android's ANR watchdog).
         text.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
         text.setColor(NeauxTheme.PRIMARY);
         text.setFakeBoldText(true);
         text.setTextAlign(Paint.Align.CENTER);
         glow.set(text);
-        glow.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 120));
-        glow.setMaskFilter(new android.graphics.BlurMaskFilter(NeauxTheme.dp(c, 7), android.graphics.BlurMaskFilter.Blur.NORMAL));
+        glow.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 70));
+        glow.setFakeBoldText(true);
         slice.setTypeface(text.getTypeface());
         slice.setTextAlign(Paint.Align.CENTER);
         slice.setFakeBoldText(true);
@@ -75,12 +76,16 @@ public final class NeauxWordmarkView extends View {
         float baseline = h * 0.80f;
         float cx = w / 2f;
 
+        // Cheap neon bloom: three translucent offset copies instead of a mask-filtered software layer.
+        float bloom = NeauxTheme.dp(getContext(), 1.6f);
+        canvas.drawText(glyphs, cx - bloom, baseline + bloom, glow);
+        canvas.drawText(glyphs, cx + bloom, baseline - bloom, glow);
         canvas.drawText(glyphs, cx, baseline, glow);
-        text.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 220));
+        text.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 230));
         canvas.drawText(glyphs, cx, baseline, text);
 
-        // The reference wordmark is sliced: each horizontal band is offset a little, with a second cyan ghost.
-        int bands = 17;
+        // The reference wordmark is sliced: a few horizontal bands offset a little, with a cyan ghost.
+        int bands = 7;
         float top = baseline - size * 0.90f;
         float bandH = size * 0.90f / bands;
         for (int i = 0; i < bands; i++) {
@@ -90,8 +95,8 @@ public final class NeauxWordmarkView extends View {
             float off = ((i * 7) % 9 - 4) * NeauxTheme.dp(getContext(), 1.1f);
             canvas.translate(off, 0);
             canvas.drawText(glyphs, cx, baseline, text);
-            if (i % 4 == 0) {
-                canvas.translate(NeauxTheme.dp(getContext(), 3), 0);
+            if (i % 3 == 1) {
+                canvas.translate(NeauxTheme.dp(getContext(), 2), 0);
                 canvas.drawText(glyphs, cx, baseline, slice);
             }
             canvas.restore();

@@ -49,7 +49,7 @@ public final class NeauxHeroView extends View {
 
     public NeauxHeroView(Context c) {
         super(c);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);
+        // Drawn directly on the hardware canvas; no full-view software bitmap every frame.
         Typeface mono = Typeface.MONOSPACE;
         text.setTypeface(mono);
         text.setColor(NeauxTheme.PRIMARY);

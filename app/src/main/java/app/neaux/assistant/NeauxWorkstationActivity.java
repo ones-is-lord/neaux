@@ -96,6 +96,7 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     private final float[] netHistory = new float[24];
     private boolean monitorSeeded;
     private long lastNetBytes, lastNetAt;
+    private boolean firstResume = true;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -113,9 +114,15 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
     protected void onResume() {
         super.onResume();
         hub.addListener(this);
+        boolean first = firstResume;
+        firstResume = false;
         if (GitHub.login == null && Linux.installed(this)) GitHub.refresh(this);
-        OnPhone.sync(this);
-        render();
+        if (!first) {
+            // onCreate already built the full workstation; rebuilding it a second time in the first
+            // onResume doubled every cold start and could delay focus past Android's 5s ANR limit.
+            OnPhone.sync(this);
+            render();
+        }
         if (Linux.installed(this)) {
             for (Account a : Account.ALL) a.refreshIfStale(this);
             main.postDelayed(this::renderAgents, 1200);

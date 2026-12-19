@@ -23,11 +23,13 @@ public final class NeauxSparklineView extends View {
         line.setStrokeJoin(Paint.Join.ROUND);
         fill.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 38));
         fill.setStyle(Paint.Style.FILL);
-        glow.set(line);
-        glow.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 90));
-        glow.setMaskFilter(new android.graphics.BlurMaskFilter(NeauxTheme.dp(c, 4), android.graphics.BlurMaskFilter.Blur.NORMAL));
+        // Wider translucent stroke for the glow: no software layer and no blur filter, so it stays on the GPU.
+        glow.setColor(NeauxTheme.alpha(NeauxTheme.PRIMARY, 70));
+        glow.setStyle(Paint.Style.STROKE);
+        glow.setStrokeWidth(Math.max(3f, NeauxTheme.dp(c, 3.2f)));
+        glow.setStrokeJoin(Paint.Join.ROUND);
+        glow.setStrokeCap(Paint.Cap.ROUND);
         dot.setColor(NeauxTheme.PRIMARY);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);
     }
 
     public void setValues(float[] next) {

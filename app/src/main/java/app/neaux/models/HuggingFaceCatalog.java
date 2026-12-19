@@ -17,16 +17,21 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** Live Hugging Face model cards and GGUF file lists, with device-fit recommendations. */
+/** Live public Hugging Face model cards and GGUF file lists, with device-fit recommendations.
+ *  Public catalog reads never need a Hugging Face token; a token is only used by authenticated downloads/uploads. */
 public final class HuggingFaceCatalog {
     private static final String API = "https://huggingface.co/api/models";
-    private static volatile String token;
 
     public static final class Card {
         public String id = "", pipeline = "", createdAt = "", license = "";
         public long downloads, likes;
-        public boolean gated;
+        public boolean gated, privateRepo, disabled;
         public final List<String> tags = new ArrayList<>();
+
+        /** True only for a public model card anyone can open and download without a token. */
+        public boolean publiclyDownloadable() {
+            return !id.isEmpty() && !gated && !privateRepo && !disabled;
+        }
 
         public String shortName() {
             int slash = id.lastIndexOf('/');
@@ -58,11 +63,8 @@ public final class HuggingFaceCatalog {
     private HuggingFaceCatalog() {
     }
 
-    /** A saved Hugging Face token: unlocks gated repos and raises the API's rate limit. */
-    public static void setToken(String value) {
-        token = value == null || value.trim().isEmpty() ? null : value.trim();
-    }
-
+    /** Public GGUF text-generation model cards, most downloaded first. Gated/private cards are excluded so every
+     *  card shown is selectable and downloadable without a Hugging Face token. */
     public static List<Card> search(String query, int limit) throws Exception {
         StringBuilder u = new StringBuilder(API)
                 .append("?filter=gguf&pipeline_tag=text-generation&sort=downloads&direction=-1&limit=")
@@ -77,12 +79,14 @@ public final class HuggingFaceCatalog {
             if (o == null) continue;
             Card c = new Card();
             c.id = o.optString("id", o.optString("modelId", ""));
-            if (c.id.isEmpty()) continue;
+            c.gated = flag(o.opt("gated"));
+            c.privateRepo = o.optBoolean("private", false);
+            c.disabled = flag(o.opt("disabled"));
+            if (!c.publiclyDownloadable()) continue;
             c.downloads = o.optLong("downloads", 0);
             c.likes = o.optLong("likes", 0);
             c.pipeline = o.optString("pipeline_tag", "");
             c.createdAt = o.optString("createdAt", "");
-            c.gated = o.optBoolean("gated", false);
             JSONArray tags = o.optJSONArray("tags");
             if (tags != null) {
                 for (int j = 0; j < tags.length(); j++) {
@@ -96,8 +100,27 @@ public final class HuggingFaceCatalog {
         return out;
     }
 
-    /** The downloadable single-file GGUF weights in a repository, largest first. */
+    /** The API can give gated as a boolean or as "auto"/"manual"/false: anything truthy means not public. */
+    private static boolean flag(Object value) {
+        if (value == null || value == JSONObject.NULL) return false;
+        if (value instanceof Boolean) return (Boolean) value;
+        String s = String.valueOf(value).trim().toLowerCase(Locale.ROOT);
+        return !s.isEmpty() && !"false".equals(s) && !"0".equals(s) && !"none".equals(s);
+    }
+
+    /** Confirms the repo's model card is public and open for download without a token. */
+    public static void requirePublic(String repo) throws Exception {
+        if (repo == null || repo.trim().isEmpty()) throw new Exception("Missing model repository.");
+        JSONObject o = new JSONObject(get(API + "/" + Uri.encode(repo.trim(), "/")));
+        boolean gated = flag(o.has("gated") ? o.opt("gated") : null);
+        boolean privateRepo = o.optBoolean("private", false);
+        boolean disabled = flag(o.has("disabled") ? o.opt("disabled") : null);
+        if (gated || privateRepo || disabled) throw new Exception("This Hugging Face model card is not public.");
+    }
+
+    /** The downloadable single-file GGUF weights in a public repository, largest first. */
     public static List<File> files(String repo) throws Exception {
+        requirePublic(repo);
         String u = "https://huggingface.co/api/models/" + Uri.encode(repo, "/")
                 + "/tree/main?recursive=true&expand=true";
         JSONArray a = new JSONArray(get(u));
@@ -168,8 +191,7 @@ public final class HuggingFaceCatalog {
             con.setConnectTimeout(15000);
             con.setReadTimeout(25000);
             con.setRequestProperty("Accept", "application/json");
-            con.setRequestProperty("User-Agent", "Neaux/0.3.0 (Android local model library)");
-            if (token != null) con.setRequestProperty("Authorization", "Bearer " + token);
+            con.setRequestProperty("User-Agent", "Neaux/0.3.3 (Android public model library)");
             int code = con.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? con.getInputStream() : con.getErrorStream();
             if (in == null) throw new Exception("HTTP " + code);

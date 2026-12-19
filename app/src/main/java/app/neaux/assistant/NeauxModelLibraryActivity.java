@@ -43,13 +43,13 @@ public class NeauxModelLibraryActivity extends Screen {
     private OnPhonePanel phonePanel;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<HuggingFaceCatalog.Card> cards = new ArrayList<>();
+    private String selectedCard = "";
     private boolean loading;
     private boolean first = true;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        HuggingFaceCatalog.setToken(Secrets.get(this, "hf_token"));
         NeauxTheme.edgeToEdge(this);
         LinearLayout root = column(this);
         root.setBackground(NeauxTheme.grid(this));
@@ -87,7 +87,6 @@ public class NeauxModelLibraryActivity extends Screen {
     @Override
     protected void onResume() {
         super.onResume();
-        HuggingFaceCatalog.setToken(Secrets.get(this, "hf_token"));
         if (GitHub.login == null && Linux.installed(this)) GitHub.refresh(this);
         OnPhone.sync(this);
         Dependencies.ensureEngine(this);
@@ -125,21 +124,22 @@ public class NeauxModelLibraryActivity extends Screen {
         phonePanel = new OnPhonePanel(this, phoneBody, true);
         phonePanel.resume();
 
-        LinearLayout hf = panel("HUGGING FACE // LIVE MODEL CARDS");
+        LinearLayout hf = panel("HUGGING FACE // PUBLIC MODEL CARDS");
         hf.addView(NeauxTheme.mono(this,
-                "Search GGUF text-generation models. Neaux checks the file list, recommends a quant for this device, "
-                        + "and downloads it through llama.cpp.", 11, NeauxTheme.MUTED), gap(4));
-        if (!NeauxLinks.hasHf(this)) {
-            LinearLayout link = row(this);
-            link.setGravity(Gravity.CENTER_VERTICAL);
-            link.addView(NeauxTheme.mono(this, "No Hugging Face token: gated repos won't download.",
-                    10, NeauxTheme.WARN), weight1());
-            Button b = outlinedButton(this, "LINK HF", NeauxTheme.SECONDARY);
-            b.setOnClickListener(v -> startActivity(new Intent(this, OnboardingActivity.class)
-                    .putExtra("step", OnboardingActivity.LINK)));
-            link.addView(b);
-            hf.addView(link, gap(4));
-        }
+                "Public GGUF text-generation model cards. Tap a card to select it, pick a file listed on its "
+                        + "model card and download it through llama.cpp — no Hugging Face PAT needed.", 11,
+                NeauxTheme.MUTED), gap(4));
+        LinearLayout link = row(this);
+        link.setGravity(Gravity.CENTER_VERTICAL);
+        link.addView(NeauxTheme.mono(this, NeauxLinks.hasHf(this)
+                ? "HF PAT saved · used only for uploads, gated/private downloads and repo work."
+                : "HF PAT optional · only for uploads, gated/private downloads and repo work.",
+                10, NeauxLinks.hasHf(this) ? NeauxTheme.SECONDARY : NeauxTheme.MUTED), weight1());
+        Button b = outlinedButton(this, "HF PAT", NeauxTheme.SECONDARY);
+        b.setOnClickListener(v -> startActivity(new Intent(this, OnboardingActivity.class)
+                .putExtra("step", OnboardingActivity.LINK)));
+        link.addView(b);
+        hf.addView(link, gap(4));
         LinearLayout searchRow = row(this);
         search = new EditText(this);
         search.setSingleLine(true);
@@ -183,8 +183,9 @@ public class NeauxModelLibraryActivity extends Screen {
             chips.addView(chip, cp);
         }
         hf.addView(chips, gap(6));
-        searchStatus = NeauxTheme.mono(this, loading ? "QUERYING HUGGING FACE…" : cards.size() + " CARDS · TAP TO INSPECT FILES",
-                10, loading ? NeauxTheme.SECONDARY : NeauxTheme.MUTED);
+        searchStatus = NeauxTheme.mono(this, loading ? "QUERYING HUGGING FACE…"
+                : cards.size() + " PUBLIC CARDS · TAP A CARD TO SELECT", 10,
+                loading ? NeauxTheme.SECONDARY : NeauxTheme.MUTED);
         hf.addView(searchStatus, gap(6));
         results = column(this);
         hf.addView(results, gap(6));
@@ -304,7 +305,7 @@ public class NeauxModelLibraryActivity extends Screen {
                     searchStatus.setTextColor(NeauxTheme.DANGER);
                     NeauxStore.log(this, "error", "models", "Hugging Face search failed: " + error);
                 } else {
-                    searchStatus.setText(cards.size() + " LIVE CARDS · UPDATED " + NeauxStore.stamp());
+                    searchStatus.setText(cards.size() + " PUBLIC CARDS · UPDATED " + NeauxStore.stamp());
                     searchStatus.setTextColor(NeauxTheme.PRIMARY);
                 }
                 renderResults();
@@ -323,19 +324,22 @@ public class NeauxModelLibraryActivity extends Screen {
             return;
         }
         if (cards.isEmpty()) {
-            results.addView(NeauxTheme.mono(this, "No cards. Try a search or refresh.", 11, NeauxTheme.MUTED));
+            results.addView(NeauxTheme.mono(this, "No public model cards. Try a search or refresh.", 11, NeauxTheme.MUTED));
             return;
         }
         for (HuggingFaceCatalog.Card card : cards) results.addView(cardView(card), gap(5));
     }
 
     private View cardView(HuggingFaceCatalog.Card card) {
+        boolean selected = card.id.equals(selectedCard);
         LinearLayout c = column(this);
         c.setPaddingRelative(dp(this, 10), dp(this, 8), dp(this, 10), dp(this, 9));
-        c.setBackground(NeauxTheme.frame(this, NeauxTheme.BG, NeauxTheme.LINE, false, false));
-        elevate(c, 1);
+        c.setBackground(NeauxTheme.frame(this, selected ? NeauxTheme.SURFACE2 : NeauxTheme.BG,
+                selected ? NeauxTheme.PRIMARY : NeauxTheme.LINE, selected, false));
+        elevate(c, selected ? 2 : 1);
         LinearLayout top = row(this);
-        top.addView(NeauxTheme.label(this, card.shortName(), 12, NeauxTheme.TEXT), weight1());
+        top.addView(NeauxTheme.label(this, (selected ? "▣ " : "▢ ") + card.shortName(), 12,
+                selected ? NeauxTheme.PRIMARY : NeauxTheme.TEXT), weight1());
         top.addView(NeauxTheme.mono(this, "↓" + HuggingFaceCatalog.downloads(card.downloads) + "  ♥" + card.likes,
                 9, NeauxTheme.MUTED));
         c.addView(top);
@@ -349,17 +353,30 @@ public class NeauxModelLibraryActivity extends Screen {
         }
         if (tags.length() > 0) c.addView(NeauxTheme.mono(this, tags.toString(), 9, NeauxTheme.MUTED), gap(2));
         LinearLayout actions = row(this);
-        actions.addView(NeauxTheme.mono(this, (card.license.isEmpty() ? "license unknown" : card.license)
-                + "  ·  " + (card.gated ? "GATED" : "OPEN"), 9, card.gated ? NeauxTheme.WARN : NeauxTheme.MUTED), weight1());
-        Button files = outlinedButton(this, "INSPECT FILES", NeauxTheme.PRIMARY);
-        files.setOnClickListener(v -> inspect(card));
+        actions.addView(NeauxTheme.mono(this, "PUBLIC  ·  "
+                + (card.license.isEmpty() ? "license unknown" : card.license), 9, NeauxTheme.MUTED), weight1());
+        Button files = outlinedButton(this, selected ? "SELECTED ✓" : "SELECT MODEL",
+                selected ? NeauxTheme.PRIMARY : NeauxTheme.SECONDARY);
+        files.setOnClickListener(v -> select(card));
         actions.addView(files);
         c.addView(actions, gap(5));
+        c.setOnClickListener(v -> select(card));
         return c;
     }
 
+    /** Selects a public model card for download; its files come from the public repository, never a token. */
+    private void select(HuggingFaceCatalog.Card card) {
+        if (!card.publiclyDownloadable()) {
+            Toast.makeText(this, "This model card is not public.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        selectedCard = card.id;
+        renderResults();
+        inspect(card);
+    }
+
     private void inspect(HuggingFaceCatalog.Card card) {
-        Dialog wait = progressDialog(this, "Reading " + card.shortName() + " file list…");
+        Dialog wait = progressDialog(this, "Loading model card files for " + card.shortName() + "…");
         wait.show();
         new Thread(() -> {
             List<HuggingFaceCatalog.File> files = null;
@@ -375,11 +392,12 @@ public class NeauxModelLibraryActivity extends Screen {
                 wait.dismiss();
                 if (isFinishing() || isDestroyed()) return;
                 if (error != null) {
-                    Toast.makeText(this, "File list failed: " + error, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Model card unavailable: " + error, Toast.LENGTH_LONG).show();
                     return;
                 }
                 if (got == null || got.isEmpty()) {
-                    Toast.makeText(this, "No single-file GGUF weights with SHA-256 in this repo.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "This public model card lists no single-file GGUF weights with SHA-256.",
+                            Toast.LENGTH_LONG).show();
                     return;
                 }
                 showFiles(card, got);
@@ -395,10 +413,14 @@ public class NeauxModelLibraryActivity extends Screen {
         c.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true));
         elevate(c, 4);
         c.addView(NeauxTheme.label(this, card.shortName().toUpperCase(Locale.ROOT), 15, NeauxTheme.PRIMARY));
-        c.addView(NeauxTheme.mono(this, card.id + "\n" + device.line() + "\nRECOMMENDED " + device.recommendation(),
-                10, NeauxTheme.TEXT2), gap(5));
+        c.addView(NeauxTheme.mono(this, card.id + "  ·  PUBLIC"
+                + (card.license.isEmpty() ? "" : "  ·  " + card.license), 10, NeauxTheme.TEXT2), gap(3));
+        c.addView(NeauxTheme.mono(this, device.line() + "\nRECOMMENDED " + device.recommendation()
+                + "  ·  TAP A FILE TO SELECT IT", 10, NeauxTheme.MUTED), gap(5));
         ScrollView sv = new ScrollView(this);
         LinearLayout list = column(this);
+        final HuggingFaceCatalog.File[] picked = {rec};
+        final List<LinearLayout> rows = new ArrayList<>();
         for (HuggingFaceCatalog.File f : files) {
             boolean best = f == rec;
             LinearLayout row = row(this);
@@ -406,27 +428,48 @@ public class NeauxModelLibraryActivity extends Screen {
             row.setBackground(NeauxTheme.frame(this, best ? NeauxTheme.SURFACE2 : NeauxTheme.BG,
                     best ? NeauxTheme.PRIMARY : NeauxTheme.LINE, best, false));
             LinearLayout t = column(this);
-            t.addView(NeauxTheme.mono(this, f.name(), 11, best ? NeauxTheme.PRIMARY : NeauxTheme.TEXT));
+            t.addView(NeauxTheme.mono(this, (best ? "★ " : "") + f.name(), 11,
+                    best ? NeauxTheme.PRIMARY : NeauxTheme.TEXT));
             t.addView(NeauxTheme.mono(this, f.quant() + " · " + DeviceProfile.bytes(f.size) + " · " + device.fit(f.size),
                     10, "Runs well".equals(device.fit(f.size)) ? NeauxTheme.PRIMARY
                             : "Tight".equals(device.fit(f.size)) ? NeauxTheme.WARN : NeauxTheme.DANGER));
             row.addView(t, weight1());
-            Button dl = outlinedButton(this, best ? "GET ★" : "GET", best ? NeauxTheme.PRIMARY : NeauxTheme.SECONDARY);
-            dl.setOnClickListener(v -> download(card, f, best));
-            row.addView(dl);
+            row.setOnClickListener(v -> {
+                picked[0] = f;
+                paintFileRows(rows, files, picked[0], rec);
+            });
+            rows.add(row);
             list.addView(row, gap(4));
         }
         sv.addView(list);
         c.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(this, 280)));
+        Button dl = outlinedButton(this, "DOWNLOAD SELECTED", NeauxTheme.PRIMARY);
+        dl.setOnClickListener(v -> {
+            Dialog d = (Dialog) c.getTag();
+            if (d != null) d.dismiss();
+            download(card, picked[0], picked[0] == rec);
+        });
+        c.addView(dl, gap(8));
         Button close = outlinedButton(this, "CLOSE", NeauxTheme.MUTED);
         close.setOnClickListener(v -> {
             Dialog d = (Dialog) c.getTag();
             if (d != null) d.dismiss();
         });
-        c.addView(close, gap(8));
+        c.addView(close, gap(6));
         Dialog d = dialog(c);
         c.setTag(d);
         d.show();
+    }
+
+    /** Highlights the chosen file row; the card's recommended quant keeps its marker. */
+    private void paintFileRows(List<LinearLayout> rows, List<HuggingFaceCatalog.File> files,
+                               HuggingFaceCatalog.File chosen, HuggingFaceCatalog.File rec) {
+        for (int i = 0; i < rows.size() && i < files.size(); i++) {
+            HuggingFaceCatalog.File f = files.get(i);
+            boolean on = f == chosen;
+            rows.get(i).setBackground(NeauxTheme.frame(this, on ? NeauxTheme.SURFACE2 : NeauxTheme.BG,
+                    on ? NeauxTheme.PRIMARY : (f == rec ? NeauxTheme.SECONDARY : NeauxTheme.LINE), on, false));
+        }
     }
 
     private void download(HuggingFaceCatalog.Card card, HuggingFaceCatalog.File file, boolean recommended) {

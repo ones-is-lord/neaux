@@ -492,12 +492,14 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         header(R.drawable.ms_forum, "Link your accounts",
                 "Sign in once in the browser. Tokens stay in Android's encrypted storage; Neaux never puts them in "
                         + "the Linux sandbox.", false);
-        note("GitHub is needed for code and gists. Hugging Face unlocks gated GGUF models. OpenHands, OpenCode and "
-                + "Antigravity are optional agent brains. You can change all of this later in Settings.");
+        note("GitHub is needed for code and gists. Hugging Face is optional: public GGUF model cards download "
+                + "without a token; an HF PAT is only for uploads, gated/private downloads and repo work. OpenHands, "
+                + "OpenCode and Antigravity are optional agent brains. You can change all of this later in Settings.");
 
         githubCard();
-        serviceCard("HUGGING FACE", NeauxLinks.hasHf(this) ? "● TOKEN SAVED" : "○ NOT LINKED",
-                "Search and download GGUF models, including gated repositories.", NeauxLinks.hasHf(this),
+        serviceCard("HUGGING FACE", NeauxLinks.hasHf(this) ? "● TOKEN SAVED" : "○ NOT LINKED (OPTIONAL)",
+                "Public model cards download without a token. PAT: uploads, gated/private downloads and repo work.",
+                NeauxLinks.hasHf(this),
                 "OPEN TOKEN PAGE", () -> NeauxLinks.open(this, NeauxLinks.HF_TOKENS_PAGE),
                 "PASTE TOKEN", () -> tokenSheet(true));
         serviceCard("OPENHANDS", NeauxLinks.hasOpenHands(this) ? "● API KEY SAVED" : "○ NOT LINKED",
@@ -644,7 +646,7 @@ public class OnboardingActivity extends Screen implements Account.Listener {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(huggingFace ? "Hugging Face token" : "OpenHands API key")
                 .setMessage(huggingFace
-                        ? "Create a read token on Hugging Face, copy it, and paste it here. It is stored encrypted on this phone."
+                        ? "Optional. Paste a Hugging Face PAT for uploads, gated/private downloads and repo work. Public model cards download without it. It is stored encrypted on this phone."
                         : "Create an API key in OpenHands Cloud, copy it, and paste it here. It is stored encrypted on this phone.")
                 .setView(field)
                 .setNegativeButton(android.R.string.cancel, null)

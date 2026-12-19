@@ -194,7 +194,8 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         LinearLayout h = row(this);
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true));
-        h.setPaddingRelative(dp(this, 7), dp(this, 4), dp(this, 7), dp(this, 4));
+        // Keep header content out of the frame's clipped corners (cut = 14dp).
+        h.setPaddingRelative(dp(this, 22), dp(this, 6), dp(this, 22), dp(this, 6));
         elevate(h, 3);
 
         LinearLayout brand = column(this);
@@ -253,7 +254,8 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         LinearLayout bar = row(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackground(NeauxTheme.frame(this, NeauxTheme.SURFACE, NeauxTheme.PRIMARY, true, false));
-        bar.setPaddingRelative(dp(this, 3), dp(this, 3), dp(this, 3), dp(this, 3));
+        // Clear the frame's clipped corners and hazard tabs so the first/last glyphs stay whole.
+        bar.setPaddingRelative(dp(this, 22), dp(this, 4), dp(this, 22), dp(this, 4));
         elevate(bar, 2);
 
         ImageView home = icon(this, R.drawable.neaux_ic_home, NeauxTheme.PRIMARY, 21);

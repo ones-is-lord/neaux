@@ -42,10 +42,14 @@ final class Linux {
 
     static boolean installed(Context c) {
         File root = root(c);
-        // A partial/broken unpack can leave alpine-release behind but miss /bin/sh;
-        // treat that as not installed so install() can repair it.
-        return new File(root, "etc/alpine-release").exists()
-                && new File(root, "bin/sh").exists();
+        File sh = new File(root, "bin/sh");
+        // A partial/broken unpack can leave alpine-release behind but miss the shell; treat that as
+        // not installed so install() can repair it. /bin/sh in Alpine is an absolute symlink to
+        // /bin/busybox, so File.exists() follows it to Android's /bin/busybox (absent) and reports
+        // false on a complete rootfs: look at the busybox target and the link itself (lstat).
+        return new File(root, "etc/alpine-release").isFile()
+                && new File(root, "bin/busybox").isFile()
+                && (sh.isFile() || isLink(sh));
     }
 
     /** Downloads, verifies and unpacks Alpine. Safe to call again; it starts over if a previous try didn't finish. */

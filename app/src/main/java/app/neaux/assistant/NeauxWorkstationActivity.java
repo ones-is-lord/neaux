@@ -206,16 +206,16 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         elevate(h, 3);
 
         LinearLayout brand = column(this);
-        brand.setGravity(Gravity.TOP);
-        TextView os = NeauxTheme.mono(this, "NEAUX-OS v" + BuildInfo.VERSION + "  //  ASCII TERMINAL", 7,
-                NeauxTheme.MUTED);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        TextView os = NeauxTheme.mono(this, "NEAUX-OS v" + BuildInfo.VERSION + "  //  ASCII TERMINAL", 8,
+                NeauxTheme.PRIMARY);
         os.setLetterSpacing(0.12f);
         brand.addView(os, full());
-        NeauxWordmarkView word = new NeauxWordmarkView(this);
-        word.setWord("NEAUX");
-        brand.addView(word, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(this, isTablet() ? 104 : 82)));
-        h.addView(brand, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.62f));
+        TextView sub = NeauxTheme.mono(this, "LOCAL AGENT WORKSTATION", 7, NeauxTheme.MUTED);
+        sub.setLetterSpacing(0.10f);
+        sub.setPaddingRelative(0, dp(this, 4), 0, 0);
+        brand.addView(sub, full());
+        h.addView(brand, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
 
         LinearLayout right = column(this);
         right.setGravity(Gravity.CENTER_VERTICAL);

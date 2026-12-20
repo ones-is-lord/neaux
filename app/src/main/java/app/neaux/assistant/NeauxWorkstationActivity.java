@@ -429,7 +429,6 @@ public class NeauxWorkstationActivity extends Screen implements ChatHub.Listener
         main.setGravity(Gravity.TOP);
         LinearLayout left = column(this);
         LinearLayout right = column(this);
-        addHero(left, 268);
         left.addView(asciiBlock("PACKET TRACE", 146), gap(6));
         addColumn(left, "terminal");
         addColumn(left, "monitor");
